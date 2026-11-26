@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Blokza</string>
+    <string name="title_activity_main">Blokza</string>
+    <string name="package_name">com.blokza.game</string>
+    <string name="custom_url_scheme">com.blokza.game</string>
+</resources>

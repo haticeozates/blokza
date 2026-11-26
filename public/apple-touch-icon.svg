@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-label="Blokza icon">
+  <rect width="180" height="180" rx="40" fill="#151534"/>
+  <rect x="36" y="36" width="31" height="31" rx="8" fill="#66f2d5"/>
+  <rect x="74" y="36" width="31" height="31" rx="8" fill="#ff7a88"/>
+  <rect x="112" y="36" width="31" height="31" rx="8" fill="#9d7bff"/>
+  <rect x="36" y="74" width="31" height="31" rx="8" fill="#ffd166"/>
+  <rect x="74" y="74" width="31" height="31" rx="8" fill="#66f2d5"/>
+  <rect x="112" y="74" width="31" height="31" rx="8" fill="#ff7a88"/>
+  <rect x="36" y="112" width="31" height="31" rx="8" fill="#9d7bff"/>
+  <rect x="74" y="112" width="31" height="31" rx="8" fill="#ff7a88"/>
+  <rect x="112" y="112" width="31" height="31" rx="8" fill="#66f2d5"/>
+</svg>

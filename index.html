@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Blokza, renkli blokları 8x8 tahtaya dizip satırları kırdığın renkli bir blok bulmaca oyunudur."
+    />
+    <link rel="canonical" href="https://block-blast-clone-olive.vercel.app/" />
+    <meta name="theme-color" content="#151534" />
+    <meta name="application-name" content="Blokza" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://block-blast-clone-olive.vercel.app/" />
+    <meta property="og:title" content="Blokza - Blok Bulmaca" />
+    <meta
+      property="og:description"
+      content="Renkli blokları yerleştir, satırları kır, kombolarla rekorunu büyüt."
+    />
+    <meta property="og:image" content="https://block-blast-clone-olive.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Blokza - Blok Bulmaca" />
+    <meta
+      name="twitter:description"
+      content="Renkli blokları yerleştir, satırları kır, kombolarla rekorunu büyüt."
+    />
+    <meta name="twitter:image" content="https://block-blast-clone-olive.vercel.app/og-image.png" />
+    <title>Blokza - Blok Bulmaca</title>
+    <script>
+      (function resetOldBlokzaWorker() {
+        var resetKey = 'blokza-cache-reset-20260628';
+        if (sessionStorage.getItem(resetKey) === 'done') return;
+        if (!('serviceWorker' in navigator)) return;
+
+        Promise.all([
+          navigator.serviceWorker.getRegistrations().then(function (registrations) {
+            return Promise.all(registrations.map(function (registration) {
+              return registration.unregister();
+            }));
+          }),
+          window.caches
+            ? caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (key) { return caches.delete(key); }));
+              })
+            : Promise.resolve()
+        ]).then(function () {
+          sessionStorage.setItem(resetKey, 'done');
+          window.location.reload();
+        }).catch(function () {
+          sessionStorage.setItem(resetKey, 'done');
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
