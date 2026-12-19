@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#13162a" />
+    <meta
+      name="description"
+      content="Blokza hesap ve veri silme talimatları / Blokza Account & Data Deletion Guide."
+    />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <title>Blokza — Hesap ve Veri Silme / Account Deletion</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #13162a;
+        --surface: rgba(24, 29, 56, 0.88);
+        --surface-subtle: rgba(15, 23, 42, 0.58);
+        --border: rgba(148, 163, 184, 0.24);
+        --border-accent: rgba(56, 189, 248, 0.44);
+        --text: #f1f5f9;
+        --text-muted: #cbd5e1;
+        --accent: #38bdf8;
+        --accent-strong: #7dd3fc;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        padding: clamp(20px, 4vw, 44px) clamp(16px, 3vw, 24px);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        line-height: 1.68;
+        color: var(--text);
+        background:
+          radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.14), transparent 42%),
+          radial-gradient(circle at 88% 18%, rgba(129, 140, 248, 0.16), transparent 44%),
+          var(--bg);
+      }
+
+      main {
+        width: min(820px, 100%);
+        margin: 0 auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        padding: clamp(24px, 4.5vw, 48px);
+        box-shadow: 0 24px 64px rgba(2, 6, 23, 0.55);
+      }
+
+      .top-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 24px;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        font-size: 1.15rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: var(--text);
+        text-decoration: none;
+      }
+
+      .brand span {
+        color: var(--accent);
+      }
+
+      .lang-nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .pill-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid var(--border-accent);
+        background: var(--surface-subtle);
+        color: var(--accent-strong);
+        font-size: 0.92rem;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .pill-link:hover,
+      .pill-link:focus-visible {
+        background: rgba(56, 189, 248, 0.16);
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      h1,
+      h2 {
+        line-height: 1.2;
+        color: #ffffff;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: clamp(1.8rem, 4.5vw, 2.4rem);
+        letter-spacing: -0.02em;
+      }
+
+      h2 {
+        margin: 26px 0 10px;
+        font-size: 1.22rem;
+        color: var(--accent-strong);
+      }
+
+      p,
+      li {
+        font-size: 1rem;
+        color: var(--text);
+      }
+
+      ol,
+      ul {
+        padding-left: 22px;
+      }
+
+      li + li {
+        margin-top: 8px;
+      }
+
+      .muted {
+        color: var(--text-muted);
+        font-size: 0.95rem;
+      }
+
+      .callout {
+        margin: 18px 0 22px;
+        padding: 16px 18px;
+        border-radius: 16px;
+        background: var(--surface-subtle);
+        border: 1px solid var(--border-accent);
+      }
+
+      a {
+        color: var(--accent-strong);
+        font-weight: 700;
+        text-underline-offset: 3px;
+      }
+
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+
+      hr {
+        margin: 44px 0;
+        border: 0;
+        border-top: 1px solid var(--border);
+      }
+
+      code {
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: rgba(15, 23, 42, 0.8);
+        border: 1px solid var(--border);
+        color: var(--accent-strong);
+        font-size: 0.92em;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="top-bar">
+        <a class="brand" href="/"><span>BLOK</span>ZA</a>
+        <nav class="lang-nav" aria-label="Dil ve sayfalar / Language and pages">
+          <a class="pill-link" href="#tr">Türkçe</a>
+          <a class="pill-link" href="#en">English</a>
+          <a class="pill-link" href="/privacy.html">Gizlilik / Privacy</a>
+        </nav>
+      </header>
+
+      <section id="tr" lang="tr" aria-labelledby="del-tr">
+        <h1 id="del-tr">Blokza Hesap ve Veri Silme</h1>
+        <p class="muted">Son güncelleme: 20 Aralık 2026</p>
+
+        <p>
+          Blokza’da isteğe bağlı Google ile Giriş kullanarak oluşturduğunuz bulut hesabınızı ve
+          ilişkili ilerleme verilerinizi istediğiniz zaman silebilirsiniz.
+        </p>
+
+        <h2>1. Uygulama içinden anında silme (Önerilen)</h2>
+        <ol>
+          <li>Blokza uygulamasını açın ve Google hesabınızla giriş yapmış olduğunuzdan emin olun.</li>
+          <li>Sağ üst köşedeki <strong>Ayarlar</strong> (dişli) simgesine dokunun.</li>
+          <li><strong>Gizlilik</strong> bölümünde <strong>Hesap Verilerini Sil</strong> düğmesini seçin ve onaylayın.</li>
+          <li>
+            Cloud Firestore üzerindeki <code>users/{uid}</code> ilerleme belgeniz (<code>name</code>,
+            <code>xp</code>, <code>blocksPlaced</code>) ve Firebase Authentication kullanıcı kaydınız
+            anında silinir ve oturumunuz kapatılır.
+          </li>
+        </ol>
+
+        <h2>2. E-posta ile silme talebi</h2>
+        <p>
+          Uygulamaya erişemiyorsanız veya manuel destek istiyorsanız, giriş yaptığınız Google
+          e-posta adresinden
+          <a href="mailto:help.blockza@gmail.com?subject=Blokza%20Hesap%20Silme%20Talebi">
+            help.blockza@gmail.com
+          </a>
+          adresine <em>"Blokza Hesap Silme Talebi"</em> konusuyla e-posta gönderin. Talebiniz
+          doğrulandıktan sonra en geç <strong>7 iş günü</strong> (yasal üst sınır 30 gün) içinde
+          tüm bulut verileriniz kalıcı olarak silinir ve size onay e-postası gönderilir.
+        </p>
+
+        <div class="callout">
+          <strong>Hangi veriler silinir / saklanır?</strong>
+          <ul>
+            <li><strong>Silinen veriler:</strong> Firebase Authentication hesap kaydı ve Cloud Firestore <code>users/{uid}</code> belgesindeki <code>name</code>, <code>xp</code>, <code>blocksPlaced</code> alanları kalıcı olarak silinir.</li>
+            <li><strong>Cihazdaki yerel veriler:</strong> <code>localStorage</code> kayıtları (yerel skorlar, tema, görev ilerlemesi) yalnızca sizin cihazınızdadır; tarayıcı veya Android uygulama verilerini temizleyerek silebilirsiniz.</li>
+            <li><strong>Saklanan veriler:</strong> Hesap silindikten sonra hiçbir kişisel veri saklanmaz.</li>
+          </ul>
+        </div>
+      </section>
+
+      <hr />
+
+      <section id="en" lang="en" aria-labelledby="del-en">
+        <h1 id="del-en">Blokza Account &amp; Data Deletion</h1>
+        <p class="muted">Last updated: December 20, 2026</p>
+
+        <p>
+          If you signed in to Blokza using optional Google Sign-In, you can permanently delete your
+          account and associated cloud progress data at any time.
+        </p>
+
+        <h2>1. Delete immediately inside the app (Recommended)</h2>
+        <ol>
+          <li>Open Blokza while signed in with your Google account.</li>
+          <li>Tap the <strong>Settings</strong> (gear) button in the top-right corner.</li>
+          <li>In the <strong>Privacy</strong> section, select <strong>Delete Account Data</strong> and confirm.</li>
+          <li>
+            Your Cloud Firestore <code>users/{uid}</code> document (<code>name</code>,
+            <code>xp</code>, <code>blocksPlaced</code>) and your Firebase Authentication account
+            record are permanently deleted immediately and you are signed out.
+          </li>
+        </ol>
+
+        <h2>2. Request deletion via email</h2>
+        <p>
+          If you cannot access the app or prefer manual assistance, email
+          <a href="mailto:help.blockza@gmail.com?subject=Blokza%20Account%20Deletion%20Request">
+            help.blockza@gmail.com
+          </a>
+          from the Google account email address associated with your sign-in with the subject
+          <em>"Blokza Account Deletion Request"</em>. Once verified, we permanently delete all
+          cloud records within <strong>7 business days</strong> (and no later than 30 days) and
+          send confirmation.
+        </p>
+
+        <div class="callout">
+          <strong>What is deleted vs. retained?</strong>
+          <ul>
+            <li><strong>Deleted:</strong> Your Firebase Authentication user record and your Cloud Firestore <code>users/{uid}</code> document (<code>name</code>, <code>xp</code>, <code>blocksPlaced</code>).</li>
+            <li><strong>Device-only data:</strong> <code>localStorage</code> items (local scores, theme, quest state) reside solely on your device and can be cleared via browser or Android app storage settings.</li>
+            <li><strong>Retained:</strong> No personal data is retained after deletion is completed.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

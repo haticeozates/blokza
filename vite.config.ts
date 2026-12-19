@@ -1,10 +1,14 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [
     react()
   ],
+  test: {
+    environment: 'jsdom',
+    globals: true
+  },
   build: {
     rolldownOptions: {
       output: {
@@ -20,9 +24,6 @@ export default defineConfig({
           }
           if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/')) {
             return 'react-vendor'
-          }
-          if (id.includes('/node_modules/')) {
-            return 'vendor'
           }
         }
       }

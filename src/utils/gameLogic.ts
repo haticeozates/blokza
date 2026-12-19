@@ -1,19 +1,39 @@
 import { random } from './seededRandom';
 
+/** Two-dimensional 8×8 puzzle board storing CSS color tokens or `null` for empty cells. */
 export type Grid = (string | null)[][];
+
+/** Immutable puzzle piece definition with its occupancy matrix and CSS color token. */
 export type Shape = {
+  /** Rectangular boolean occupancy matrix (`true` = occupied cell). */
   matrix: boolean[][];
+  /** CSS color token applied when rendering or placing the piece. */
   color: string;
 };
 
-export const GRID_SIZE = 8;
-
-export const createEmptyGrid = (): Grid => {
-  return Array(GRID_SIZE).fill(null).map(() => Array(GRID_SIZE).fill(null));
+/** Result of clearing completed rows and columns from a grid. */
+export type ClearLinesResult = {
+  /** Updated grid with completed rows and columns reset to `null`. */
+  newGrid: Grid;
+  /** Total number of cleared rows plus cleared columns. */
+  clearedCount: number;
+  /** Zero-based indices of cleared rows. */
+  clearedRows: number[];
+  /** Zero-based indices of cleared columns. */
+  clearedCols: number[];
 };
 
-// Daha düz (flat) ve göz yormayan modern pastel renkler
-// Temalara göre dinamik değişebilmesi için CSS değişkenleri kullanıyoruz
+/** Board width and height in cells (`8×8`). */
+export const GRID_SIZE = 8;
+
+/**
+ * Allocates a fresh empty `GRID_SIZE × GRID_SIZE` board filled with `null`.
+ *
+ * @returns Empty `Grid`.
+ */
+export const createEmptyGrid = (): Grid =>
+  Array.from({ length: GRID_SIZE }, () => Array<string | null>(GRID_SIZE).fill(null));
+
 const colors = [
   'var(--color-1)',
   'var(--color-2)',
@@ -21,83 +41,91 @@ const colors = [
   'var(--color-4)',
   'var(--color-5)',
   'var(--color-6)',
-];
+] as const;
 
+/** Complete catalog of 39 playable polyomino pieces and their theme color tokens. */
 export const SHAPES: Shape[] = [
-  // --- 1. Kare (Square) Şekiller ---
-  { matrix: [[true]], color: colors[0] }, // 1x1
-  { matrix: [[true, true], [true, true]], color: colors[1] }, // 2x2
-  { matrix: [[true, true, true], [true, true, true], [true, true, true]], color: colors[2] }, // 3x3
+  // Squares
+  { matrix: [[true]], color: colors[0] },
+  { matrix: [[true, true], [true, true]], color: colors[1] },
+  { matrix: [[true, true, true], [true, true, true], [true, true, true]], color: colors[2] },
 
-  // --- 2. Çizgi (Line) Şekiller ---
-  { matrix: [[true, true]], color: colors[3] }, // 1x2 yatay
-  { matrix: [[true], [true]], color: colors[3] }, // 1x2 dikey
-  { matrix: [[true, true, true]], color: colors[4] }, // 1x3 yatay
-  { matrix: [[true], [true], [true]], color: colors[4] }, // 1x3 dikey
-  { matrix: [[true, true, true, true]], color: colors[5] }, // 1x4 yatay
-  { matrix: [[true], [true], [true], [true]], color: colors[5] }, // 1x4 dikey
-  { matrix: [[true, true, true, true, true]], color: colors[0] }, // 1x5 yatay
-  { matrix: [[true], [true], [true], [true], [true]], color: colors[0] }, // 1x5 dikey
+  // Lines
+  { matrix: [[true, true]], color: colors[3] },
+  { matrix: [[true], [true]], color: colors[3] },
+  { matrix: [[true, true, true]], color: colors[4] },
+  { matrix: [[true], [true], [true]], color: colors[4] },
+  { matrix: [[true, true, true, true]], color: colors[5] },
+  { matrix: [[true], [true], [true], [true]], color: colors[5] },
+  { matrix: [[true, true, true, true, true]], color: colors[0] },
+  { matrix: [[true], [true], [true], [true], [true]], color: colors[0] },
 
-  // --- 3. Küçük L (2x2) Şekiller ---
-  { matrix: [[true, false], [true, true]], color: colors[0] }, // Sol Alt
-  { matrix: [[false, true], [true, true]], color: colors[1] }, // Sağ Alt
-  { matrix: [[true, true], [true, false]], color: colors[2] }, // Sol Üst
-  { matrix: [[true, true], [false, true]], color: colors[3] }, // Sağ Üst
+  // Small L (2×2)
+  { matrix: [[true, false], [true, true]], color: colors[0] },
+  { matrix: [[false, true], [true, true]], color: colors[1] },
+  { matrix: [[true, true], [true, false]], color: colors[2] },
+  { matrix: [[true, true], [false, true]], color: colors[3] },
 
-  // --- 4. Büyük L (3x3) Şekiller ---
-  { matrix: [[true, false, false], [true, false, false], [true, true, true]], color: colors[4] }, // Sol Alt Uzun
-  { matrix: [[false, false, true], [false, false, true], [true, true, true]], color: colors[5] }, // Sağ Alt Uzun
-  { matrix: [[true, true, true], [true, false, false], [true, false, false]], color: colors[0] }, // Sol Üst Uzun
-  { matrix: [[true, true, true], [false, false, true], [false, false, true]], color: colors[1] }, // Sağ Üst Uzun
+  // Large L (3×3)
+  { matrix: [[true, false, false], [true, false, false], [true, true, true]], color: colors[4] },
+  { matrix: [[false, false, true], [false, false, true], [true, true, true]], color: colors[5] },
+  { matrix: [[true, true, true], [true, false, false], [true, false, false]], color: colors[0] },
+  { matrix: [[true, true, true], [false, false, true], [false, false, true]], color: colors[1] },
 
-  // --- 5. Orta L (3x2 / 2x3) Şekiller ---
-  { matrix: [[true, false], [true, false], [true, true]], color: colors[2] }, // 3x2 Sol Alt
-  { matrix: [[false, true], [false, true], [true, true]], color: colors[3] }, // 3x2 Sağ Alt
-  { matrix: [[true, true], [true, false], [true, false]], color: colors[4] }, // 3x2 Sol Üst
-  { matrix: [[true, true], [false, true], [false, true]], color: colors[5] }, // 3x2 Sağ Üst
-  { matrix: [[true, true, true], [true, false, false]], color: colors[0] }, // 2x3 Sol Üst
-  { matrix: [[true, true, true], [false, false, true]], color: colors[1] }, // 2x3 Sağ Üst
-  { matrix: [[true, false, false], [true, true, true]], color: colors[2] }, // 2x3 Sol Alt
-  { matrix: [[false, false, true], [true, true, true]], color: colors[3] }, // 2x3 Sağ Alt
+  // Medium L (3×2 / 2×3)
+  { matrix: [[true, false], [true, false], [true, true]], color: colors[2] },
+  { matrix: [[false, true], [false, true], [true, true]], color: colors[3] },
+  { matrix: [[true, true], [true, false], [true, false]], color: colors[4] },
+  { matrix: [[true, true], [false, true], [false, true]], color: colors[5] },
+  { matrix: [[true, true, true], [true, false, false]], color: colors[0] },
+  { matrix: [[true, true, true], [false, false, true]], color: colors[1] },
+  { matrix: [[true, false, false], [true, true, true]], color: colors[2] },
+  { matrix: [[false, false, true], [true, true, true]], color: colors[3] },
 
-  // --- 6. T Şekilleri (T-Shapes) ---
-  { matrix: [[true, true, true], [false, true, false]], color: colors[4] }, // T Aşağı
-  { matrix: [[false, true, false], [true, true, true]], color: colors[5] }, // T Yukarı
-  { matrix: [[true, false], [true, true], [true, false]], color: colors[0] }, // T Sağa
-  { matrix: [[false, true], [true, true], [false, true]], color: colors[1] }, // T Sola
+  // T-shapes
+  { matrix: [[true, true, true], [false, true, false]], color: colors[4] },
+  { matrix: [[false, true, false], [true, true, true]], color: colors[5] },
+  { matrix: [[true, false], [true, true], [true, false]], color: colors[0] },
+  { matrix: [[false, true], [true, true], [false, true]], color: colors[1] },
 
-  // --- 7. Z ve S Şekilleri (Z / S Shapes) ---
-  { matrix: [[true, true, false], [false, true, true]], color: colors[0] }, // Z Yatay
-  { matrix: [[false, true, true], [true, true, false]], color: colors[1] }, // S Yatay
-  { matrix: [[true, false], [true, true], [false, true]], color: colors[2] }, // Z Dikey
-  { matrix: [[false, true], [true, true], [true, false]], color: colors[3] }, // S Dikey
+  // Z & S shapes
+  { matrix: [[true, true, false], [false, true, true]], color: colors[0] },
+  { matrix: [[false, true, true], [true, true, false]], color: colors[1] },
+  { matrix: [[true, false], [true, true], [false, true]], color: colors[2] },
+  { matrix: [[false, true], [true, true], [true, false]], color: colors[3] },
 
-  // --- 8. Çapraz / Merdiven (Diagonal) Şekiller ---
-  { matrix: [[true, false], [false, true]], color: colors[4] }, // 2'li Çapraz Sol
-  { matrix: [[false, true], [true, false]], color: colors[5] }, // 2'li Çapraz Sağ
-  { matrix: [[true, false, false], [false, true, false], [false, false, true]], color: colors[0] }, // 3'lü Çapraz Sol
-  { matrix: [[false, false, true], [false, true, false], [true, false, false]], color: colors[1] }, // 3'lü Çapraz Sağ
+  // Diagonals
+  { matrix: [[true, false], [false, true]], color: colors[4] },
+  { matrix: [[false, true], [true, false]], color: colors[5] },
+  { matrix: [[true, false, false], [false, true, false], [false, false, true]], color: colors[0] },
+  { matrix: [[false, false, true], [false, true, false], [true, false, false]], color: colors[1] },
 ];
 
-export const getRandomShapes = (count: number = 3, grid?: Grid): (Shape | null)[] => {
+/**
+ * Draws a batch of `count` random shapes using the active PRNG. When `grid` is
+ * supplied, attempts fair dealing so every drawn piece (or at least one piece)
+ * can fit somewhere on the current board.
+ *
+ * @param count - Number of shapes to generate (defaults to `3`).
+ * @param grid - Optional current board state used for solvability filtering.
+ * @returns Array of drawn `Shape` items.
+ */
+export const getRandomShapes = (count = 3, grid?: Grid): (Shape | null)[] => {
   let bestShapes: Shape[] = [];
-  
-  // Önce her birinin TEK BAŞINA sığabildiği 3 şekil bulmaya çalışalım (Adaletli Dağıtım)
+
   for (let attempt = 0; attempt < 50; attempt++) {
     const shapes: Shape[] = [];
     for (let i = 0; i < count; i++) {
       const randomIndex = Math.floor(random() * SHAPES.length);
       shapes.push(SHAPES[randomIndex]);
     }
-    
+
     bestShapes = shapes;
-    
-    if (!grid) return shapes; // İlk açılışta boş grid ise direkt ver
-    
+
+    if (!grid) return shapes;
+
     let allFit = true;
     for (const shape of shapes) {
-      if (!shape) continue;
       let shapeFits = false;
       for (let r = 0; r < GRID_SIZE; r++) {
         for (let c = 0; c < GRID_SIZE; c++) {
@@ -113,32 +141,45 @@ export const getRandomShapes = (count: number = 3, grid?: Grid): (Shape | null)[
         break;
       }
     }
-    
+
     if (allFit) {
       return shapes;
     }
   }
-  
-  // 50 denemeye rağmen 3'ü birden sığmıyorsa, en az 1 tanesinin sığdığı eski sisteme dön
+
   for (let attempt = 0; attempt < 20; attempt++) {
     const shapes: Shape[] = [];
     for (let i = 0; i < count; i++) {
       const randomIndex = Math.floor(random() * SHAPES.length);
       shapes.push(SHAPES[randomIndex]);
     }
-    
+
     bestShapes = shapes;
-    
+
     if (!grid || !checkGameOver(grid, shapes)) {
       return shapes;
     }
   }
-  
+
   return bestShapes;
 };
 
-// Check if a shape can be placed on the grid at (row, col)
-export const canPlaceShape = (grid: Grid, shape: Shape, startRow: number, startCol: number): boolean => {
+/**
+ * Checks whether `shape` can be placed with its top-left corner at `(startRow, startCol)`
+ * without going out of bounds or overlapping an occupied cell.
+ *
+ * @param grid - Current 8×8 board.
+ * @param shape - Piece to test.
+ * @param startRow - Target top-left row index.
+ * @param startCol - Target top-left column index.
+ * @returns `true` if every occupied cell in `shape` lands on an empty in-bounds cell.
+ */
+export const canPlaceShape = (
+  grid: Grid,
+  shape: Shape,
+  startRow: number,
+  startCol: number,
+): boolean => {
   const matrix = shape.matrix;
   for (let r = 0; r < matrix.length; r++) {
     for (let c = 0; c < matrix[r].length; c++) {
@@ -146,8 +187,10 @@ export const canPlaceShape = (grid: Grid, shape: Shape, startRow: number, startC
         const gridRow = startRow + r;
         const gridCol = startCol + c;
         if (
-          gridRow < 0 || gridRow >= GRID_SIZE ||
-          gridCol < 0 || gridCol >= GRID_SIZE ||
+          gridRow < 0 ||
+          gridRow >= GRID_SIZE ||
+          gridCol < 0 ||
+          gridCol >= GRID_SIZE ||
           grid[gridRow][gridCol] !== null
         ) {
           return false;
@@ -158,9 +201,23 @@ export const canPlaceShape = (grid: Grid, shape: Shape, startRow: number, startC
   return true;
 };
 
-// Place shape on grid and return the new grid
-export const placeShape = (grid: Grid, shape: Shape, startRow: number, startCol: number): Grid => {
-  const newGrid = grid.map(row => [...row]);
+/**
+ * Returns a new grid with `shape` stamped onto `(startRow, startCol)`.
+ * Does not mutate the input `grid`.
+ *
+ * @param grid - Current 8×8 board.
+ * @param shape - Piece to place.
+ * @param startRow - Top-left row index.
+ * @param startCol - Top-left column index.
+ * @returns Cloned `Grid` containing the placed piece.
+ */
+export const placeShape = (
+  grid: Grid,
+  shape: Shape,
+  startRow: number,
+  startCol: number,
+): Grid => {
+  const newGrid = grid.map((row) => [...row]);
   const matrix = shape.matrix;
   for (let r = 0; r < matrix.length; r++) {
     for (let c = 0; c < matrix[r].length; c++) {
@@ -172,13 +229,20 @@ export const placeShape = (grid: Grid, shape: Shape, startRow: number, startCol:
   return newGrid;
 };
 
-// Check and clear full rows/cols
-export const clearFullLines = (grid: Grid): { newGrid: Grid, clearedCount: number, clearedRows: number[], clearedCols: number[] } => {
+/**
+ * Detects every completely filled row and column, clears them simultaneously
+ * (handling row/column intersections cleanly), and returns the updated grid
+ * alongside cleared line metadata.
+ *
+ * @param grid - Current 8×8 board.
+ * @returns Updated grid and cleared row/column counts and indices.
+ */
+export const clearFullLines = (grid: Grid): ClearLinesResult => {
   const rowsToClear = new Set<number>();
   const colsToClear = new Set<number>();
 
   for (let r = 0; r < GRID_SIZE; r++) {
-    if (grid[r].every(cell => cell !== null)) {
+    if (grid[r].every((cell) => cell !== null)) {
       rowsToClear.add(r);
     }
   }
@@ -196,50 +260,69 @@ export const clearFullLines = (grid: Grid): { newGrid: Grid, clearedCount: numbe
     }
   }
 
-  const newGrid = grid.map(row => [...row]);
-  let blocksCleared = 0;
+  const newGrid = grid.map((row) => [...row]);
 
   for (let r = 0; r < GRID_SIZE; r++) {
     for (let c = 0; c < GRID_SIZE; c++) {
       if (rowsToClear.has(r) || colsToClear.has(c)) {
-        if (newGrid[r][c] !== null) {
-          newGrid[r][c] = null;
-          blocksCleared++;
-        }
+        newGrid[r][c] = null;
       }
     }
   }
 
   const clearedCount = rowsToClear.size + colsToClear.size;
-  return { newGrid, clearedCount, clearedRows: Array.from(rowsToClear), clearedCols: Array.from(colsToClear) };
+  return {
+    newGrid,
+    clearedCount,
+    clearedRows: Array.from(rowsToClear),
+    clearedCols: Array.from(colsToClear),
+  };
 };
 
-// Check if any of the given shapes can be placed ANYWHERE on the grid
+/**
+ * Determines whether the game has ended (at least one remaining tray piece
+ * exists, and none of the remaining pieces can be placed anywhere on `grid`).
+ *
+ * @param grid - Current 8×8 board.
+ * @param shapes - Active tray slots (`null` denotes an already-used slot).
+ * @returns `true` if no valid move remains, `false` otherwise.
+ */
 export const checkGameOver = (grid: Grid, shapes: (Shape | null)[]): boolean => {
-  if (shapes.every(s => s === null)) return false; // Waiting for new shapes
-  
+  if (shapes.every((shape) => shape === null)) return false;
+
   for (const shape of shapes) {
     if (!shape) continue;
     for (let r = 0; r < GRID_SIZE; r++) {
       for (let c = 0; c < GRID_SIZE; c++) {
         if (canPlaceShape(grid, shape, r, c)) {
-          return false; // Can still play
+          return false;
         }
       }
     }
   }
-  return true; // None of the shapes can be placed
+  return true;
 };
 
+/**
+ * Draws a single random shape from `SHAPES` using the active PRNG.
+ *
+ * @returns Random `Shape`.
+ */
 export const getRandomShape = (): Shape => {
   const randomIndex = Math.floor(random() * SHAPES.length);
   return SHAPES[randomIndex];
 };
 
+/**
+ * Rotates a shape matrix 90 degrees clockwise while preserving its color token.
+ *
+ * @param shape - Original piece.
+ * @returns New clockwise-rotated `Shape`.
+ */
 export const rotateShape = (shape: Shape): Shape => {
   const matrix = shape.matrix;
   const rows = matrix.length;
-  const cols = matrix[0].length;
+  const cols = matrix[0]?.length ?? 0;
   const newMatrix: boolean[][] = [];
 
   for (let c = 0; c < cols; c++) {
@@ -251,3 +334,64 @@ export const rotateShape = (shape: Shape): Shape => {
 
   return { matrix: newMatrix, color: shape.color };
 };
+
+/**
+ * Builds the scripted board and single-piece tray for tutorial steps `1..3`.
+ *
+ * @param step - Tutorial step index (`1`, `2`, or `3`).
+ * @returns Preset `{ grid, shapes }` state.
+ */
+export const buildTutorialState = (step: number): { grid: Grid; shapes: (Shape | null)[] } => {
+  if (step === 1) {
+    return {
+      grid: createEmptyGrid(),
+      shapes: [null, { matrix: [[true, true], [true, true]], color: 'var(--color-2)' }, null],
+    };
+  }
+  if (step === 2) {
+    const tGrid = createEmptyGrid();
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (c < 2 || c > 4) tGrid[6][c] = 'var(--color-1)';
+    }
+    return {
+      grid: tGrid,
+      shapes: [null, { matrix: [[true, true, true]], color: 'var(--color-4)' }, null],
+    };
+  }
+  const tGrid = createEmptyGrid();
+  for (let c = 0; c < GRID_SIZE; c++) {
+    if (c < 3 || c > 5) tGrid[6][c] = 'var(--color-5)';
+  }
+  for (let r = 0; r < GRID_SIZE; r++) {
+    if (r < 4 || r > 6) tGrid[r][4] = 'var(--color-6)';
+  }
+  return {
+    grid: tGrid,
+    shapes: [
+      null,
+      {
+        matrix: [
+          [true, true, true],
+          [true, true, true],
+          [true, true, true],
+        ],
+        color: 'var(--color-3)',
+      },
+      null,
+    ],
+  };
+};
+
+/**
+ * Verifies whether `(row, col)` matches the guided target anchor for a given
+ * interactive tutorial step.
+ *
+ * @param step - Active tutorial step (`1..3`).
+ * @param row - Target top-left row index.
+ * @param col - Target top-left column index.
+ * @returns `true` if the placement matches the tutorial prompt.
+ */
+export const isTutorialDropValid = (step: number, row: number, col: number): boolean =>
+  (step === 1 && row === 3 && col === 3) ||
+  (step === 2 && row === 6 && col === 2) ||
+  (step === 3 && row === 4 && col === 3);

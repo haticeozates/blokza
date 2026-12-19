@@ -1,32 +1,93 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: leaderboard
+// Document ID: {entryId} (server/admin managed; read-only to clients)
+// Fields (public non-PII archive):
+//   - name: string - display name
+//   - score: int - recorded score
+//   - blocksPlaced: int (optional) - total blocks placed
+//   - timestamp: timestamp - entry timestamp
+//
+// Collection: users
+// Document ID: {userId} (must match request.auth.uid)
+// Fields (strictly owner-only, all 3 required on create & after update):
+//   - name: string (required, 1..18 chars, contains non-whitespace) - player name
+//   - xp: int (required, 0..10000000, monotonic non-decreasing on update) - XP total
+//   - blocksPlaced: int (required, 0..5000000, monotonic non-decreasing on update) - blocks placed total
+//
+// ===============================================================
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function validUserProgress() {
-      return request.resource.data.keys().hasOnly(['name', 'xp', 'blocksPlaced'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.name.size() <= 18
-        && request.resource.data.xp is int
-        && request.resource.data.xp >= 0
-        && request.resource.data.blocksPlaced is int
-        && request.resource.data.blocksPlaced >= 0;
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Verifies the caller is authenticated and owns the target user document path.
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
     }
 
+    // Strict schema, type, content, and upper-bound validation for user progress.
+    // Applied to both create and update (evaluated against merged post-write state)
+    // to prevent schema pollution, missing fields, type juggling, whitespace-only
+    // names, embedded newlines, and overflow/DoS payloads.
+    function validUserProgress() {
+      return request.resource.data.keys().hasOnly(['name', 'xp', 'blocksPlaced'])
+        && request.resource.data.keys().hasAll(['name', 'xp', 'blocksPlaced'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 18
+        // RE2 full-string match with double-escaped \S: rejects whitespace-only
+        // strings and (since '.' excludes '\n' in RE2) embedded newlines.
+        && request.resource.data.name.matches('.*\\S.*')
+        && request.resource.data.xp is int
+        && request.resource.data.xp >= 0
+        && request.resource.data.xp <= 10000000
+        && request.resource.data.blocksPlaced is int
+        && request.resource.data.blocksPlaced >= 0
+        && request.resource.data.blocksPlaced <= 5000000;
+    }
 
+    // ===============================================================
+    // Collections
+    // ===============================================================
+
+    // Public read-only global leaderboard archive (no PII).
     match /leaderboard/{entryId} {
-      allow read: if true;
+      // Allow fetching individual leaderboard entries by ID.
+      allow get: if true;
+      // Require an explicit query limit <= 50 to prevent unbounded collection dumps
+      // (client queries with limit(10) in src/utils/firebase.ts satisfy this).
+      allow list: if request.query.limit != null && request.query.limit <= 50;
+      // All client creates, updates, and deletes are denied (server/Admin SDK only).
       allow write: if false;
     }
 
-
+    // Private per-user progress documents (strictly isolated to account owner).
     match /users/{userId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
-      allow create, update: if request.auth != null
-        && request.auth.uid == userId
-        && validUserProgress();
-      allow delete: if false;
+      // Only the owning user can read their own progress document.
+      allow read: if isOwner(userId);
+      // Owner can create their document only if it strictly satisfies validUserProgress().
+      allow create: if isOwner(userId) && validUserProgress();
+      // Owner updates must remain schema-valid and monotonically non-decreasing
+      // for xp and blocksPlaced (blocks cloud wipes/decrements while still
+      // supporting multi-device Math.max merges).
+      allow update: if isOwner(userId)
+        && validUserProgress()
+        && request.resource.data.xp >= resource.data.xp
+        && request.resource.data.blocksPlaced >= resource.data.blocksPlaced;
+      // Self-service account/data deletion for GDPR/KVKK/Google Play compliance.
+      allow delete: if isOwner(userId);
+    }
+
+    // Explicit catch-all default deny for all other collections and subcollections.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
