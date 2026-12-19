@@ -15,6 +15,8 @@ const buildProps = (overrides: Partial<SettingsModalProps> = {}): SettingsModalP
   blocksPlaced: 120,
   isSoundEnabled: true,
   onToggleSound: vi.fn(),
+  isMusicEnabled: true,
+  onToggleMusic: vi.fn(),
   soundVolume: 0.8,
   onChangeVolume: vi.fn(),
   isHapticsEnabled: true,
@@ -31,19 +33,23 @@ const buildProps = (overrides: Partial<SettingsModalProps> = {}): SettingsModalP
 });
 
 describe('SettingsModal', () => {
-  it('controls volume slider, theme switching, language toggle, and secure privacy links', () => {
+  it('controls volume slider, music toggle, theme switching, language toggle, and secure privacy links', () => {
     const onChangeVolume = vi.fn();
+    const onToggleMusic = vi.fn();
     const onChangeTheme = vi.fn();
     const onChangeLang = vi.fn();
     render(
       <SettingsModal
-        {...buildProps({ onChangeVolume, onChangeTheme, onChangeLang })}
+        {...buildProps({ onChangeVolume, onToggleMusic, onChangeTheme, onChangeLang })}
       />,
     );
 
     const slider = screen.getByRole('slider', { name: 'Volume' });
     fireEvent.change(slider, { target: { value: '50' } });
     expect(onChangeVolume).toHaveBeenCalledWith(0.5);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }));
+    expect(onToggleMusic).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next theme' }));
     expect(onChangeTheme).toHaveBeenCalledWith('wood');

@@ -78,6 +78,7 @@ blokza-release-source/
 
 - **Privacy Policy (TR/EN):** `/privacy.html` ([public/privacy.html](./public/privacy.html))
 - **Account & Data Deletion (TR/EN):** `/account-deletion.html` ([public/account-deletion.html](./public/account-deletion.html))
+- **Audio & Font Credits (CC0 / OFL):** [CREDITS.md](./CREDITS.md)
 - **Security Policy:** [SECURITY.md](./SECURITY.md)
 
 ---

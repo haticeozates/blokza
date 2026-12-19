@@ -2,6 +2,7 @@ import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BoardPosition } from '../components/GameBoard';
 import { GRID_SIZE, type Shape } from '../utils/gameLogic';
+import { sounds } from '../utils/sounds';
 import type { GameTimersApi } from './useGameTimers';
 
 /** Floating pointer-drag preview state rendered outside the board container. */
@@ -90,7 +91,10 @@ export function useBoardDrag({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === '1' || event.key === '2' || event.key === '3') {
         const idx = Number(event.key) - 1;
-        if (shapes[idx]) setSelectedPieceIndex((prev) => (prev === idx ? null : idx));
+        if (shapes[idx]) {
+          sounds.playPickup();
+          setSelectedPieceIndex((prev) => (prev === idx ? null : idx));
+        }
         return;
       }
       if (selectedPieceIndex === null) return;
@@ -164,6 +168,7 @@ export function useBoardDrag({
       if (event.currentTarget instanceof HTMLElement && event.currentTarget.setPointerCapture) {
         event.currentTarget.setPointerCapture(event.pointerId);
       }
+      sounds.playPickup();
       setSelectedPieceIndex(null);
       dragGridRectRef.current = gridRect;
       dragLatestRef.current = dragState;

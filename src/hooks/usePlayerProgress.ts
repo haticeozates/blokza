@@ -67,6 +67,7 @@ export function usePlayerProgress({
   const [isSoundEnabled, setIsSoundEnabled] = useState(
     () => safeStorage.getItem('bb_sound') !== 'false',
   );
+  const [isMusicEnabled, setIsMusicEnabledState] = useState(() => sounds.musicEnabled);
   const [soundVolume, setSoundVolume] = useState(() => sounds.volume);
   const [isHapticsEnabled, setIsHapticsEnabled] = useState(
     () => safeStorage.getItem('bb_haptics') !== 'false',
@@ -138,11 +139,12 @@ export function usePlayerProgress({
 
   useEffect(() => {
     sounds.enabled = isSoundEnabled;
+    sounds.musicEnabled = isMusicEnabled;
     safeStorage.setItem('bb_sound', String(isSoundEnabled));
     safeStorage.setItem('bb_haptics', String(isHapticsEnabled));
     safeStorage.setItem('bb_rotate_uses', String(rotateUses));
     safeStorage.setItem('bb_trash_uses', String(trashUses));
-  }, [isSoundEnabled, isHapticsEnabled, rotateUses, trashUses]);
+  }, [isSoundEnabled, isMusicEnabled, isHapticsEnabled, rotateUses, trashUses]);
 
   useEffect(() => {
     const lastRewarded = safeStorage.getInt('bb_last_rewarded_level', 1, 1, 9999);
@@ -251,6 +253,14 @@ export function usePlayerProgress({
     setSoundVolume(sounds.volume);
   }, []);
 
+  const toggleMusic = useCallback(() => {
+    setIsMusicEnabledState((prev) => {
+      const next = !prev;
+      sounds.musicEnabled = next;
+      return next;
+    });
+  }, []);
+
   const recordGameStart = useCallback(() => {
     setGamesStarted((prev) => {
       const next = prev + 1;
@@ -280,6 +290,8 @@ export function usePlayerProgress({
     setLang,
     isSoundEnabled,
     setIsSoundEnabled,
+    isMusicEnabled,
+    toggleMusic,
     soundVolume,
     setVolume,
     isHapticsEnabled,

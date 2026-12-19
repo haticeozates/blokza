@@ -147,16 +147,24 @@ function App() {
 
   useEffect(() => {
     if (initialSeedInfo.invalid) announce(copy.challengeInvalid);
-    const initSound = () => {
-      sounds.init();
-      window.removeEventListener('pointerdown', initSound);
-      window.removeEventListener('keydown', initSound);
+    const unlockSound = () => {
+      sounds.unlock();
+      if (sounds.isUnlocked) {
+        window.removeEventListener('pointerdown', unlockSound);
+        window.removeEventListener('touchstart', unlockSound);
+        window.removeEventListener('click', unlockSound);
+        window.removeEventListener('keydown', unlockSound);
+      }
     };
-    window.addEventListener('pointerdown', initSound);
-    window.addEventListener('keydown', initSound);
+    window.addEventListener('pointerdown', unlockSound, { passive: true });
+    window.addEventListener('touchstart', unlockSound, { passive: true });
+    window.addEventListener('click', unlockSound, { passive: true });
+    window.addEventListener('keydown', unlockSound);
     return () => {
-      window.removeEventListener('pointerdown', initSound);
-      window.removeEventListener('keydown', initSound);
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('touchstart', unlockSound);
+      window.removeEventListener('click', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
     };
   }, [announce, copy.challengeInvalid, initialSeedInfo.invalid]);
 
@@ -438,7 +446,17 @@ function App() {
           onChangeTheme={progress.setTheme}
           blocksPlaced={progress.blocksPlaced}
           isSoundEnabled={progress.isSoundEnabled}
-          onToggleSound={() => progress.setIsSoundEnabled((prev) => !prev)}
+          onToggleSound={() => {
+            const next = !progress.isSoundEnabled;
+            progress.setIsSoundEnabled(next);
+            sounds.enabled = next;
+            if (next) {
+              sounds.unlock();
+              sounds.playPop();
+            }
+          }}
+          isMusicEnabled={progress.isMusicEnabled}
+          onToggleMusic={progress.toggleMusic}
           soundVolume={progress.soundVolume}
           onChangeVolume={progress.setVolume}
           isHapticsEnabled={progress.isHapticsEnabled}

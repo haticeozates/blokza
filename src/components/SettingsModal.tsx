@@ -6,6 +6,7 @@ import {
   DoorOpen,
   ExternalLink,
   Globe,
+  Music,
   Palette,
   Settings,
   ShieldCheck,
@@ -37,6 +38,10 @@ export interface SettingsModalProps {
   isSoundEnabled: boolean;
   /** Toggles audio effects. */
   onToggleSound: () => void;
+  /** Whether looping background music is enabled. */
+  isMusicEnabled: boolean;
+  /** Toggles background music playback. */
+  onToggleMusic: () => void;
   /** Master sound volume in `[0, 1]`. */
   soundVolume: number;
   /** Updates master sound volume in `[0, 1]`. */
@@ -76,6 +81,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   blocksPlaced,
   isSoundEnabled,
   onToggleSound,
+  isMusicEnabled,
+  onToggleMusic,
   soundVolume,
   onChangeVolume,
   isHapticsEnabled,
@@ -220,6 +227,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               ) : (
                 <VolumeX size={18} aria-hidden="true" />
               )}
+            </button>
+          </div>
+        </div>
+
+        {/* Music toggle */}
+        <div className="settings-row">
+          <div className="settings-row-info">
+            <span className="settings-row-title">
+              <Music size={18} aria-hidden="true" />
+              <span>{copy.music}</span>
+            </span>
+            <span className="settings-row-desc">
+              {isMusicEnabled && isSoundEnabled ? copy.musicOn : copy.musicOff}
+            </span>
+          </div>
+          <div className="settings-row-control">
+            <button
+              type="button"
+              className={`toggle-btn ${isMusicEnabled && isSoundEnabled ? 'is-active' : ''}`}
+              aria-label={copy.music}
+              aria-pressed={isMusicEnabled}
+              disabled={!isSoundEnabled}
+              onClick={onToggleMusic}
+            >
+              <Music size={18} aria-hidden="true" />
             </button>
           </div>
         </div>
