@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [1.1.0] — 2026-12-21
+
+### Added
+- **60s Arcade Blitz Mode (`Hızlı Mod`):** Fast-paced 60-second countdown mode with `+3s` time bonuses per cleared line, `+15s` revive bonus, dedicated best score tracking, and automatic pause while modals are open.
+- **1-Step Undo Move (`Geri Al`):** 2 undo charges per run (`Z` / `Ctrl+Z` / `Cmd+Z` shortcut + `44×44` circular button) restoring exact board, tray, score, and combo state (safely cleared on rotate/trash/revive).
+- **8 Lifetime Achievements (`Başarımlar`):** New segmented tab in the Quests modal displaying unlocked count (`X / 8`), progress bars, non-color unlock/lock icons, and silent initial seeding for returning players.
+- **Offline-Ready PWA Service Worker (`public/sw.js`):** Lightweight network-first navigation + cache-first same-origin static caching registered only on production web (never Capacitor native or cross-origin Firebase requests).
+
+### Changed
+- **Main Menu Mode Row:** Placed Daily Board and 60s Blitz side-by-side in a balanced 2-column row so `1280×800` desktop stays single-screen.
+- **Vercel Routing (`vercel.json`):** Excluded `/audio/` and `/sw.js` from SPA fallback rewrites and set `no-cache, must-revalidate` for `/sw.js`.
+
+---
+
 ## [1.0.0] — 2026-12-20
 
 ### Added

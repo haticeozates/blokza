@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Calendar, Home, Play, Share2, Star, Swords, Trophy } from 'lucide-react';
+import { Calendar, Home, Play, Share2, Star, Swords, Trophy, Zap } from 'lucide-react';
+import type { PlayMode } from '../hooks/useGameplayLoop';
 import { formatDailyShareText } from '../utils/dailyChallenge';
 import { t, type Language } from '../utils/i18n';
-import type { GameMode } from '../utils/savedGame';
 import { Modal } from './Modal';
 
 /** Challenge target metadata for head-to-head challenge runs. */
@@ -17,8 +17,8 @@ export interface ChallengeTarget {
 export interface GameOverModalProps {
   /** Active UI locale. */
   lang: Language;
-  /** Active game mode (`'classic'` or `'daily'`). */
-  mode?: GameMode;
+  /** Active game mode (`'classic'`, `'daily'`, or `'blitz'`). */
+  mode?: PlayMode;
   /** Local date key (`YYYY-MM-DD`) when sharing a Daily Board result. */
   dateKey?: string;
   /** Final run score. */
@@ -100,6 +100,11 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             <Calendar size={14} aria-hidden="true" />
             <span>{copy.modeDaily}</span>
           </>
+        ) : mode === 'blitz' ? (
+          <>
+            <Zap size={14} aria-hidden="true" />
+            <span>{copy.modeBlitz}</span>
+          </>
         ) : (
           <span>{copy.modeClassic}</span>
         )}
@@ -112,7 +117,11 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         </div>
         <div className="gameover-best">
           <span className="score-label">
-            {mode === 'daily' ? copy.dailyBestLabel : copy.bestLabel}
+            {mode === 'daily'
+              ? copy.dailyBestLabel
+              : mode === 'blitz'
+                ? copy.blitzBestLabel
+                : copy.bestLabel}
           </span>
           <span>{highScore.toLocaleString()}</span>
         </div>

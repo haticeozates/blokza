@@ -182,4 +182,91 @@ describe('useGameplayLoop', () => {
     expect(result.current.progress.playerStats.gamesPlayed).toBe(1);
     expect(result.current.progress.playerStats.totalScore).toBe(525);
   });
+
+  it('supports 1-step Undo move restoring exact board/score and invalidating on rotate', () => {
+    const { result } = renderHook(() => useGameplayTestHarness('2026-12-20'));
+    act(() => {
+      result.current.game.startPlaying();
+    });
+
+    const initialGrid = result.current.game.grid;
+    const initialShapes = result.current.game.shapes;
+    const move = findBestMove(initialGrid, initialShapes)!;
+
+    expect(result.current.game.canUndo).toBe(false);
+    expect(result.current.game.undosLeft).toBe(2);
+
+    act(() => {
+      result.current.game.attemptPlaceShape(
+        move.shapeIndex,
+        initialShapes[move.shapeIndex]!,
+        move.row,
+        move.col,
+      );
+    });
+
+    expect(result.current.game.score).toBeGreaterThan(0);
+    expect(result.current.game.canUndo).toBe(true);
+
+    act(() => {
+      result.current.game.useUndoMove(false);
+    });
+
+    expect(result.current.game.score).toBe(0);
+    expect(result.current.game.grid).toEqual(initialGrid);
+    expect(result.current.game.shapes).toEqual(initialShapes);
+    expect(result.current.game.undosLeft).toBe(1);
+    expect(result.current.game.canUndo).toBe(false);
+
+    // Placing again and rotating invalidates the undo snapshot
+    act(() => {
+      result.current.game.attemptPlaceShape(
+        move.shapeIndex,
+        initialShapes[move.shapeIndex]!,
+        move.row,
+        move.col,
+      );
+    });
+    expect(result.current.game.canUndo).toBe(true);
+    act(() => {
+      result.current.game.useRotatePowerup();
+    });
+    expect(result.current.game.canUndo).toBe(false);
+  });
+
+  it('counts down 60s Blitz mode, triggers gameOver at 0, and records blitzBestScore', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useGameplayTestHarness('2026-12-20'));
+
+    act(() => {
+      result.current.game.startBlitzMode();
+    });
+
+    expect(result.current.game.gameMode).toBe('blitz');
+    expect(result.current.game.blitzSecondsLeft).toBe(60);
+    expect(loadActiveGame()).toBeNull();
+
+    const move = findBestMove(result.current.game.grid, result.current.game.shapes)!;
+    act(() => {
+      result.current.game.attemptPlaceShape(
+        move.shapeIndex,
+        result.current.game.shapes[move.shapeIndex]!,
+        move.row,
+        move.col,
+      );
+    });
+
+    const scoredPoints = result.current.game.score;
+    expect(scoredPoints).toBeGreaterThan(0);
+    expect(loadActiveGame()).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+
+    expect(result.current.game.blitzSecondsLeft).toBe(0);
+    expect(result.current.game.gameOver).toBe(true);
+    expect(result.current.progress.blitzBestScore).toBe(scoredPoints);
+    vi.useRealTimers();
+  });
 });

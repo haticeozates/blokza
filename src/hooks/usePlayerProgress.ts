@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { readDailyBestScore, saveDailyBestScore } from '../utils/dailyChallenge';
 import {
+  evaluateAchievements,
+  syncUnlockedAchievements,
+} from '../utils/achievements';
+import {
   deserializeDailyStats,
   getDailyQuest,
   getDailyQuestProgress,
@@ -99,6 +103,9 @@ export function usePlayerProgress({
   const [dailyBestScore, setDailyBestScore] = useState<number>(() =>
     readDailyBestScore(todayKey, safeStorage),
   );
+  const [blitzBestScore, setBlitzBestScore] = useState<number>(() =>
+    safeStorage.getInt('bb_blitz_best_v1', 0, 0, 999_999),
+  );
   const [playerStats, setPlayerStats] = useState<PlayerLifetimeStats>(() =>
     readPlayerStats(safeStorage),
   );
@@ -133,6 +140,46 @@ export function usePlayerProgress({
     [weeklyChallenge, weeklyStats],
   );
   const showFirstRunNudge = shouldShowTutorialNudge({ tutorialSeen, gamesStarted });
+
+  const achievementInput = useMemo(
+    () => ({
+      gamesPlayed: playerStats.gamesPlayed,
+      totalLinesCleared: playerStats.totalLinesCleared,
+      bestCombo: playerStats.bestCombo,
+      allClears: playerStats.allClears,
+      highScore,
+      bestStreak: dailyStreak.bestStreak,
+      dailyBestScore,
+      blocksPlaced,
+    }),
+    [
+      blocksPlaced,
+      dailyBestScore,
+      dailyStreak.bestStreak,
+      highScore,
+      playerStats.allClears,
+      playerStats.bestCombo,
+      playerStats.gamesPlayed,
+      playerStats.totalLinesCleared,
+    ],
+  );
+
+  const achievements = useMemo(
+    () => evaluateAchievements(achievementInput),
+    [achievementInput],
+  );
+
+  useEffect(() => {
+    const { newlyUnlocked } = syncUnlockedAchievements(achievementInput, safeStorage);
+    if (newlyUnlocked.length === 0) return;
+    const prefix = t[lang].achievementUnlockedToast;
+    newlyUnlocked.forEach((badge) => {
+      const toast = `${prefix}: ${t[lang][badge.titleKey]}`;
+      onToast(toast);
+      onAnnounce(toast);
+    });
+    sounds.playCombo(2);
+  }, [achievementInput, lang, onAnnounce, onToast]);
 
   useEffect(() => {
     setDailyStats(deserializeDailyStats(safeStorage.getItem(`bb_daily_stats_${todayKey}`)));
@@ -244,6 +291,20 @@ export function usePlayerProgress({
       return nextBest;
     },
     [todayKey],
+  );
+
+  const recordBlitzScore = useCallback(
+    (candidateScore: number) => {
+      const safe = Number.isFinite(candidateScore)
+        ? Math.min(999_999, Math.max(0, Math.floor(candidateScore)))
+        : 0;
+      setBlitzBestScore((prev) => {
+        if (safe <= prev) return prev;
+        safeStorage.setItem('bb_blitz_best_v1', String(safe));
+        return safe;
+      });
+    },
+    [],
   );
 
   const recordLinesCleared = useCallback(
@@ -384,6 +445,8 @@ export function usePlayerProgress({
     setIsHapticsEnabled,
     dailyStreak,
     dailyBestScore,
+    blitzBestScore,
+    achievements,
     playerStats,
     savedGame,
     dailyQuest,
@@ -400,6 +463,7 @@ export function usePlayerProgress({
     recordHighScore,
     recordGameDay,
     recordDailyScore,
+    recordBlitzScore,
     recordLinesCleared,
     recordCompletedRun,
     persistActiveGame,

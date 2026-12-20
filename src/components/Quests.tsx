@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { BarChart3, CheckCircle2, Crown, Lock, Rocket, Star, Target, Unlock } from 'lucide-react';
+import { Award, BarChart3, CheckCircle2, Crown, Lock, Rocket, Star, Target, Unlock } from 'lucide-react';
+import type { AchievementStatus } from '../utils/achievements';
 import { t, type Language } from '../utils/i18n';
 import { createEmptyPlayerStats, type PlayerLifetimeStats } from '../utils/playerStats';
 import { Modal } from './Modal';
@@ -12,11 +13,13 @@ export interface QuestsProps {
   blocksPlaced: number;
   /** Lifetime player statistics shown on the Stats tab. */
   playerStats?: PlayerLifetimeStats;
+  /** Evaluated lifetime achievements shown on the Achievements tab. */
+  achievements?: AchievementStatus[];
   /** Active UI locale. */
   lang: Language;
 }
 
-type ModalTab = 'quests' | 'stats';
+type ModalTab = 'quests' | 'achievements' | 'stats';
 type MilestoneRewardType = 'neon' | 'silver' | 'gold';
 
 interface MilestoneQuest {
@@ -73,6 +76,7 @@ const Quests: React.FC<QuestsProps> = ({
   onClose,
   blocksPlaced,
   playerStats = createEmptyPlayerStats(),
+  achievements = [],
   lang,
 }) => {
   const copy = t[lang];
@@ -83,6 +87,7 @@ const Quests: React.FC<QuestsProps> = ({
   const isAllCompleted = activeQuestIndex === -1;
   const currentQuest = isAllCompleted ? QUEST_LINE[QUEST_LINE.length - 1] : QUEST_LINE[activeQuestIndex];
   const activePercent = Math.min(100, Math.round((safeBlocks / currentQuest.goal) * 100));
+  const unlockedCount = achievements.filter((item) => item.unlocked).length;
 
   return (
     <Modal
@@ -90,16 +95,24 @@ const Quests: React.FC<QuestsProps> = ({
         <>
           {activeTab === 'quests' ? (
             <Target size={22} aria-hidden="true" />
+          ) : activeTab === 'achievements' ? (
+            <Award size={22} aria-hidden="true" />
           ) : (
             <BarChart3 size={22} aria-hidden="true" />
           )}
-          <span>{activeTab === 'quests' ? copy.questsTitle : copy.tabStats}</span>
+          <span>
+            {activeTab === 'quests'
+              ? copy.questsTitle
+              : activeTab === 'achievements'
+                ? copy.tabAchievements
+                : copy.tabStats}
+          </span>
         </>
       }
       closeLabel={copy.closeLabel}
       onClose={onClose}
     >
-      <div className="modal-tabs" role="tablist" aria-label={copy.questsTitle}>
+      <div className="modal-tabs modal-tabs-3" role="tablist" aria-label={copy.questsTitle}>
         <button
           type="button"
           role="tab"
@@ -107,8 +120,18 @@ const Quests: React.FC<QuestsProps> = ({
           className={`modal-tab ${activeTab === 'quests' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('quests')}
         >
-          <Target size={16} aria-hidden="true" />
+          <Target size={15} aria-hidden="true" />
           <span>{copy.tabQuests}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'achievements'}
+          className={`modal-tab ${activeTab === 'achievements' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('achievements')}
+        >
+          <Award size={15} aria-hidden="true" />
+          <span>{copy.tabAchievements}</span>
         </button>
         <button
           type="button"
@@ -117,7 +140,7 @@ const Quests: React.FC<QuestsProps> = ({
           className={`modal-tab ${activeTab === 'stats' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('stats')}
         >
-          <BarChart3 size={16} aria-hidden="true" />
+          <BarChart3 size={15} aria-hidden="true" />
           <span>{copy.tabStats}</span>
         </button>
       </div>
@@ -181,6 +204,56 @@ const Quests: React.FC<QuestsProps> = ({
               );
             })}
           </section>
+        </div>
+      ) : activeTab === 'achievements' ? (
+        <div role="tabpanel" className="quests-section">
+          <p className="modal-note">
+            {copy.achievementsCountLabel}:{' '}
+            <strong>
+              {unlockedCount} / {achievements.length}
+            </strong>
+          </p>
+          {achievements.map((item) => (
+            <div
+              key={item.id}
+              className={`quest-card ${item.unlocked ? 'is-claimed' : ''}`}
+            >
+              <div className="quest-info">
+                <div className="quest-title">
+                  <span>{copy[item.titleKey]}</span>
+                  {item.unlocked ? (
+                    <CheckCircle2 size={18} aria-hidden="true" />
+                  ) : (
+                    <Lock size={16} aria-hidden="true" />
+                  )}
+                </div>
+                <p className="quest-desc">{copy[item.descKey]}</p>
+              </div>
+
+              <div
+                className="quest-progress-bar"
+                role="progressbar"
+                aria-valuenow={item.current}
+                aria-valuemin={0}
+                aria-valuemax={item.target}
+              >
+                <span className="quest-progress-fill" style={{ width: `${item.percent}%` }} />
+              </div>
+
+              <span className="quest-reward-tag">
+                {item.unlocked ? (
+                  <Award size={15} aria-hidden="true" />
+                ) : (
+                  <Lock size={14} aria-hidden="true" />
+                )}
+                <span>
+                  {item.unlocked
+                    ? copy.achievementUnlockedBadge
+                    : `${item.current.toLocaleString()} / ${item.target.toLocaleString()}`}
+                </span>
+              </span>
+            </div>
+          ))}
         </div>
       ) : (
         <div role="tabpanel" className="quests-section">

@@ -7,6 +7,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Flame,
   Home,
   Lightbulb,
@@ -15,8 +16,10 @@ import {
   RotateCw,
   Settings,
   Star,
+  Timer,
   Trash2,
   Trophy,
+  Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -84,6 +87,7 @@ function App() {
     announce,
     resetDragInteraction,
     addFloatingText,
+    isPaused: activeModal !== null,
   });
 
   const boardDrag = useBoardDrag({
@@ -97,6 +101,28 @@ function App() {
   resetDragRef.current = boardDrag.resetInteraction;
 
   const copy = t[progress.lang];
+
+  useEffect(() => {
+    if (game.gameState !== 'playing' || game.gameOver || activeModal !== null) return;
+    const handleUndoShortcut = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      const key = event.key.toLowerCase();
+      if (key !== 'z') return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || (!event.altKey && !event.shiftKey)) {
+        event.preventDefault();
+        game.useUndoMove(boardDrag.draggingShape !== null);
+      }
+    };
+    window.addEventListener('keydown', handleUndoShortcut);
+    return () => window.removeEventListener('keydown', handleUndoShortcut);
+  }, [activeModal, boardDrag.draggingShape, game]);
 
   useEffect(() => {
     const unlockSound = () => {
@@ -209,6 +235,7 @@ function App() {
           nextReward={progress.nextReward}
           dailyStreak={progress.dailyStreak}
           dailyBestScore={progress.dailyBestScore}
+          blitzBestScore={progress.blitzBestScore}
           hasSavedGame={progress.savedGame !== null}
           user={cloudAuth.user}
           isAuthBusy={cloudAuth.isAuthBusy}
@@ -228,6 +255,7 @@ function App() {
           onStartPlaying={game.startPlaying}
           onResumeGame={game.resumeSavedGame}
           onStartDailyChallenge={game.startDailyChallenge}
+          onStartBlitzMode={game.startBlitzMode}
           onStartTutorial={game.startTutorial}
           onOpenNameModal={() => setActiveModal('name')}
           onOpenLeaderboard={() => setActiveModal('leaderboard')}
@@ -250,6 +278,7 @@ function App() {
                   onClose={() => setActiveModal(null)}
                   blocksPlaced={progress.blocksPlaced}
                   playerStats={progress.playerStats}
+                  achievements={progress.achievements}
                   lang={progress.lang}
                 />
               )}
@@ -297,10 +326,35 @@ function App() {
             <span className="score-value">{game.score.toLocaleString()}</span>
           </div>
           <div className="score-box">
-            <span className="score-label">{game.gameMode === 'daily' ? copy.dailyBestLabel : copy.highScore}</span>
+            <span className="score-label">
+              {game.gameMode === 'daily'
+                ? copy.dailyBestLabel
+                : game.gameMode === 'blitz'
+                  ? copy.blitzBestLabel
+                  : copy.highScore}
+            </span>
             <span className="score-value">{game.activeBestDisplay.toLocaleString()}</span>
           </div>
         </div>
+
+        {game.gameState === 'playing' && game.gameMode === 'blitz' ? (
+          <div
+            className={`blitz-timer-pill ${game.blitzSecondsLeft <= 10 ? 'is-urgent' : ''}`}
+            role="timer"
+            aria-live="off"
+            aria-label={`${copy.modeBlitz}: ${Math.floor(game.blitzSecondsLeft / 60)}:${String(game.blitzSecondsLeft % 60).padStart(2, '0')}`}
+          >
+            {game.blitzSecondsLeft <= 10 ? (
+              <AlertTriangle size={16} aria-hidden="true" />
+            ) : (
+              <Timer size={16} aria-hidden="true" />
+            )}
+            <span>
+              {Math.floor(game.blitzSecondsLeft / 60)}:
+              {String(game.blitzSecondsLeft % 60).padStart(2, '0')}
+            </span>
+          </div>
+        ) : null}
 
         {game.gameState === 'playing' && game.recordGoal > 0 ? (
           <div className="record-progress-wrap">
@@ -381,16 +435,29 @@ function App() {
           </button>
 
           {game.gameState === 'playing' ? (
-            <button
-              type="button"
-              className="powerup-btn powerup-hint-btn"
-              aria-label={`${copy.hintLabel} (${game.hintsLeft} ${copy.usesUnit})`}
-              disabled={boardDrag.draggingShape !== null || game.gameOver || game.hintsLeft <= 0}
-              onClick={() => game.useSmartHint(boardDrag.draggingShape !== null)}
-            >
-              <Lightbulb size={22} aria-hidden="true" />
-              <span className="powerup-badge" aria-hidden="true">{game.hintsLeft}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className="powerup-btn powerup-undo-btn"
+                aria-label={`${copy.undoLabel} (${game.undosLeft} ${copy.usesUnit})`}
+                disabled={boardDrag.draggingShape !== null || !game.canUndo}
+                onClick={() => game.useUndoMove(boardDrag.draggingShape !== null)}
+              >
+                <Undo2 size={22} aria-hidden="true" />
+                <span className="powerup-badge" aria-hidden="true">{game.undosLeft}</span>
+              </button>
+
+              <button
+                type="button"
+                className="powerup-btn powerup-hint-btn"
+                aria-label={`${copy.hintLabel} (${game.hintsLeft} ${copy.usesUnit})`}
+                disabled={boardDrag.draggingShape !== null || game.gameOver || game.hintsLeft <= 0}
+                onClick={() => game.useSmartHint(boardDrag.draggingShape !== null)}
+              >
+                <Lightbulb size={22} aria-hidden="true" />
+                <span className="powerup-badge" aria-hidden="true">{game.hintsLeft}</span>
+              </button>
+            </>
           ) : null}
         </div>
       </div>

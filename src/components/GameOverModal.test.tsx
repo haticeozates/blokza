@@ -52,4 +52,26 @@ describe('GameOverModal', () => {
     expect(copiedPayload).toContain('Kombo: x4');
     expect(copiedPayload).toContain('🟦🟪🟨🟩');
   });
+
+  it('renders 60s Blitz mode badge and Blitz Best label', () => {
+    render(
+      <GameOverModal
+        lang="tr"
+        mode="blitz"
+        score={1800}
+        highScore={2100}
+        bestCombo={3}
+        linesCleared={7}
+        hasRevived={false}
+        challengeTarget={null}
+        onRevive={vi.fn()}
+        onRestart={vi.fn()}
+        onShareChallenge={vi.fn()}
+        onReturnToMenu={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('60s Hızlı Mod')).toBeInTheDocument();
+    expect(screen.getByText('Hızlı Mod Rekoru')).toBeInTheDocument();
+  });
 });

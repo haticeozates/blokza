@@ -22,11 +22,17 @@
       "headers": [
         { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
       ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, must-revalidate" }
+      ]
     }
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/|privacy\\.html|account-deletion\\.html|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml|favicon.*|apple-touch-icon.*|pwa-.*|og-image\\.png).*)",
+      "source": "/((?!assets/|audio/|sw\\.js|privacy\\.html|account-deletion\\.html|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml|favicon.*|apple-touch-icon.*|pwa-.*|og-image\\.png).*)",
       "destination": "/index.html"
     }
   ]

@@ -12,6 +12,7 @@ import '@fontsource/outfit/600.css';
 import '@fontsource/outfit/800.css';
 import './index.css';
 import App from './App.tsx';
+import { Capacitor } from '@capacitor/core';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 const rootElement = document.getElementById('root');
@@ -24,4 +25,18 @@ if (rootElement) {
       </ErrorBoundary>
     </React.StrictMode>,
   );
+}
+
+if (
+  import.meta.env.PROD &&
+  typeof window !== 'undefined' &&
+  'serviceWorker' in navigator &&
+  window.location.protocol !== 'capacitor:' &&
+  !Capacitor.isNativePlatform()
+) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Offline caching is a progressive enhancement; ignore registration failures.
+    });
+  });
 }

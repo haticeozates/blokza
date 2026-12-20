@@ -30,6 +30,19 @@ import { safeStorage } from '../utils/storage';
 import type { GameTimersApi } from './useGameTimers';
 import type { usePlayerProgress } from './usePlayerProgress';
 
+/** Playable modes supported by `useGameplayLoop` (Blitz runs are never auto-saved). */
+export type PlayMode = GameMode | 'blitz';
+
+/** Single-step undo snapshot captured immediately prior to a valid piece placement. */
+interface UndoSnapshot {
+  grid: Grid;
+  shapes: (Shape | null)[];
+  score: number;
+  comboStreak: number;
+  runLinesCleared: number;
+  runBestCombo: number;
+}
+
 /** Active smart-hint highlight state targeting one tray piece and its target cells. */
 export interface HintHighlight {
   /** Zero-based index of the recommended piece in the tray. */
@@ -57,10 +70,17 @@ export interface UseGameplayLoopOptions {
   resetDragInteraction: () => void;
   /** Floating toast callback shared with `usePlayerProgress`. */
   addFloatingText: (text: string) => void;
+  /** Optional pause signal (e.g., modal open) halting the Blitz countdown timer. */
+  isPaused?: boolean;
 }
 
 const INITIAL_HINTS_PER_GAME = 3;
+const INITIAL_UNDOS_PER_GAME = 2;
 const ALL_CLEAR_BONUS = 1000;
+const BLITZ_INITIAL_SECONDS = 60;
+const BLITZ_LINE_BONUS_SECONDS = 3;
+const BLITZ_MAX_SECONDS = 99;
+const BLITZ_REVIVE_BONUS_SECONDS = 15;
 
 /**
  * Parses and validates optional `?challenge=<seed>&score=<score>` URL parameters.
@@ -127,11 +147,12 @@ export function useGameplayLoop({
   announce,
   resetDragInteraction,
   addFloatingText,
+  isPaused = false,
 }: UseGameplayLoopOptions) {
   const initialSeedInfo = useMemo(() => parseInitialChallenge(), []);
   const [challengeTarget] = useState<ChallengeTarget | null>(() => initialSeedInfo.target);
   const [mySeed, setMySeed] = useState<number>(() => initialSeedInfo.seed);
-  const [gameMode, setGameMode] = useState<GameMode>('classic');
+  const [gameMode, setGameMode] = useState<PlayMode>('classic');
 
   const [grid, setGrid] = useState<Grid>(() => createEmptyGrid());
   const [shapes, setShapes] = useState<(Shape | null)[]>(() => {
@@ -145,6 +166,9 @@ export function useGameplayLoop({
   const [runStartBest, setRunStartBest] = useState(0);
   const [passedRecordThisRun, setPassedRecordThisRun] = useState(false);
   const [hintsLeft, setHintsLeft] = useState(INITIAL_HINTS_PER_GAME);
+  const [undosLeft, setUndosLeft] = useState(INITIAL_UNDOS_PER_GAME);
+  const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
+  const [blitzSecondsLeft, setBlitzSecondsLeft] = useState(BLITZ_INITIAL_SECONDS);
   const [gameOver, setGameOver] = useState(false);
   const [gameState, setGameState] = useState<'menu' | 'playing' | 'tutorial'>('menu');
   const [clearingCells, setClearingCells] = useState<Map<string, string | null>>(() => new Map());
@@ -193,6 +217,10 @@ export function useGameplayLoop({
 
     setHasRevived(true);
     setGameOver(false);
+    setUndoSnapshot(null);
+    if (gameMode === 'blitz') {
+      setBlitzSecondsLeft((prev) => Math.min(BLITZ_MAX_SECONDS, prev + BLITZ_REVIVE_BONUS_SECONDS));
+    }
     const cellsToClear = getReviveClearCells(grid);
     if (cellsToClear.length === 0) return;
 
@@ -210,18 +238,20 @@ export function useGameplayLoop({
     timers.scheduleTimeout(() => {
       setGrid((prev) => {
         const cleared = applyReviveClear(prev, cellsToClear);
-        progress.persistActiveGame({
-          mode: gameMode,
-          ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
-          seed: mySeed,
-          grid: cleared,
-          shapes,
-          score,
-          comboStreak,
-          hasRevived: true,
-          hintsLeft,
-          updatedAt: Date.now(),
-        });
+        if (gameMode !== 'blitz') {
+          progress.persistActiveGame({
+            mode: gameMode,
+            ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
+            seed: mySeed,
+            grid: cleared,
+            shapes,
+            score,
+            comboStreak,
+            hasRevived: true,
+            hintsLeft,
+            updatedAt: Date.now(),
+          });
+        }
         return cleared;
       });
       setClearingCells(new Map());
@@ -248,14 +278,22 @@ export function useGameplayLoop({
   ]);
 
   const handleGameOver = useCallback(
-    (finalScore: number, updatedBlocks: number) => {
+    (finalScore: number, updatedBlocks: number, reasonToast?: string) => {
       setGameOver(true);
       setHintState(null);
+      setUndoSnapshot(null);
       sounds.playGameOver();
-      progress.discardActiveGame();
+      if (reasonToast) {
+        addFloatingText(reasonToast);
+      }
+      if (gameMode !== 'blitz') {
+        progress.discardActiveGame();
+      }
       progress.recordCompletedRun(finalScore);
       if (gameMode === 'daily') {
         progress.recordDailyScore(finalScore);
+      } else if (gameMode === 'blitz') {
+        progress.recordBlitzScore(finalScore);
       }
       progress.updateWeeklyStats((prev) => ({
         ...prev,
@@ -267,10 +305,55 @@ export function useGameplayLoop({
         progress.setPlayerName(savedName);
         saveLocalLeaderboardEntry(safeStorage, savedName, finalScore, updatedBlocks);
       }
-      announce(`${copy.gameOver} ${finalScore}`);
+      announce(`${reasonToast ? `${reasonToast} ` : ''}${copy.gameOver} ${finalScore}`);
     },
-    [announce, copy.gameOver, gameMode, progress],
+    [addFloatingText, announce, copy.gameOver, gameMode, progress],
   );
+
+  // 60-second Blitz countdown timer (pauses cleanly while a modal or revive countdown is open)
+  useEffect(() => {
+    if (
+      gameState !== 'playing' ||
+      gameMode !== 'blitz' ||
+      gameOver ||
+      isPreparingBonus ||
+      isPaused
+    ) {
+      return;
+    }
+    const interval = setInterval(() => {
+      setBlitzSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [gameMode, gameOver, gameState, isPaused, isPreparingBonus]);
+
+  useEffect(() => {
+    if (
+      gameState === 'playing' &&
+      gameMode === 'blitz' &&
+      !gameOver &&
+      !isPreparingBonus &&
+      blitzSecondsLeft === 0
+    ) {
+      handleGameOver(score, progress.blocksPlaced, copy.blitzTimeUp);
+    }
+  }, [
+    blitzSecondsLeft,
+    copy.blitzTimeUp,
+    gameMode,
+    gameOver,
+    gameState,
+    handleGameOver,
+    isPreparingBonus,
+    progress.blocksPlaced,
+    score,
+  ]);
 
   const applyTutorialStep = useCallback((step: number) => {
     setTutorialStep(step);
@@ -287,6 +370,19 @@ export function useGameplayLoop({
       if (!canPlaceShape(grid, shape, boardRow, boardCol)) return false;
 
       setHintState(null);
+
+      if (gameState === 'playing') {
+        setUndoSnapshot({
+          grid: grid.map((row) => [...row]),
+          shapes: shapes.map((item) =>
+            item ? { matrix: item.matrix.map((row) => [...row]), color: item.color } : null,
+          ),
+          score,
+          comboStreak,
+          runLinesCleared,
+          runBestCombo,
+        });
+      }
 
       if (progress.isHapticsEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate(30);
@@ -346,6 +442,11 @@ export function useGameplayLoop({
 
         if (gameState === 'playing') {
           progress.recordLinesCleared(clearedCount, nextCombo, isAllClear);
+          if (gameMode === 'blitz') {
+            const timeBonus = clearedCount * BLITZ_LINE_BONUS_SECONDS;
+            setBlitzSecondsLeft((prev) => Math.min(BLITZ_MAX_SECONDS, prev + timeBonus));
+            addFloatingText(copy.blitzTimeBonus.replace('{s}', String(timeBonus)));
+          }
         }
 
         triggerShake();
@@ -379,9 +480,12 @@ export function useGameplayLoop({
       setScore(newScore);
 
       if (gameState === 'playing') {
-        progress.recordHighScore(newScore);
         if (gameMode === 'daily') {
           progress.recordDailyScore(newScore);
+        } else if (gameMode === 'blitz') {
+          progress.recordBlitzScore(newScore);
+        } else {
+          progress.recordHighScore(newScore);
         }
         if (!passedRecordThisRun && runStartBest > 0 && newScore > runStartBest) {
           setPassedRecordThisRun(true);
@@ -416,7 +520,7 @@ export function useGameplayLoop({
         setShapes(finalShapes);
         if (checkGameOver(newGrid, finalShapes)) {
           handleGameOver(newScore, nextBlocksPlaced);
-        } else {
+        } else if (gameMode !== 'blitz') {
           progress.persistActiveGame({
             mode: gameMode,
             ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
@@ -439,6 +543,7 @@ export function useGameplayLoop({
       applyTutorialStep,
       comboStreak,
       copy.allClearToast,
+      copy.blitzTimeBonus,
       copy.comboGreat,
       copy.comboPerfect,
       copy.comboText,
@@ -452,6 +557,8 @@ export function useGameplayLoop({
       mySeed,
       passedRecordThisRun,
       progress,
+      runBestCombo,
+      runLinesCleared,
       runStartBest,
       score,
       shapes,
@@ -463,14 +570,16 @@ export function useGameplayLoop({
   );
 
   const initializeRun = useCallback(
-    (mode: GameMode) => {
+    (mode: PlayMode) => {
       timers.clearAllTimeouts();
       resetDragInteraction();
-      progress.discardActiveGame();
+      if (mode !== 'blitz') {
+        progress.discardActiveGame();
+      }
       const nextSeed =
         mode === 'daily'
           ? getDailyChallengeSeed(todayKey)
-          : challengeTarget
+          : mode === 'classic' && challengeTarget
             ? challengeTarget.seed
             : Date.now();
       setGameMode(mode);
@@ -482,9 +591,18 @@ export function useGameplayLoop({
       setComboStreak(0);
       setRunLinesCleared(0);
       setRunBestCombo(0);
-      setRunStartBest(mode === 'daily' ? progress.dailyBestScore : progress.highScore);
+      setRunStartBest(
+        mode === 'daily'
+          ? progress.dailyBestScore
+          : mode === 'blitz'
+            ? progress.blitzBestScore
+            : progress.highScore,
+      );
       setPassedRecordThisRun(false);
       setHintsLeft(INITIAL_HINTS_PER_GAME);
+      setUndosLeft(INITIAL_UNDOS_PER_GAME);
+      setUndoSnapshot(null);
+      setBlitzSecondsLeft(BLITZ_INITIAL_SECONDS);
       setGameOver(false);
       setHasRevived(false);
       setClearingCells(new Map());
@@ -516,6 +634,15 @@ export function useGameplayLoop({
     sounds.playPop();
   }, [initializeRun, progress, refreshDateKeys]);
 
+  const startBlitzMode = useCallback(() => {
+    refreshDateKeys();
+    initializeRun('blitz');
+    progress.recordGameStart();
+    progress.recordGameDay();
+    setGameState('playing');
+    sounds.playPop();
+  }, [initializeRun, progress, refreshDateKeys]);
+
   const resumeSavedGame = useCallback(() => {
     const saved = progress.savedGame;
     if (!saved) {
@@ -538,6 +665,8 @@ export function useGameplayLoop({
     setRunStartBest(baseline);
     setPassedRecordThisRun(baseline > 0 && saved.score > baseline);
     setHintsLeft(saved.hintsLeft);
+    setUndosLeft(INITIAL_UNDOS_PER_GAME);
+    setUndoSnapshot(null);
     setHasRevived(saved.hasRevived);
     setGameOver(false);
     setClearingCells(new Map());
@@ -597,7 +726,7 @@ export function useGameplayLoop({
       sounds.playPickup();
       announce(copy.hintUsed);
 
-      if (gameState === 'playing') {
+      if (gameState === 'playing' && gameMode !== 'blitz') {
         progress.persistActiveGame({
           mode: gameMode,
           ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
@@ -635,9 +764,73 @@ export function useGameplayLoop({
     ],
   );
 
+  const useUndoMove = useCallback(
+    (isDragging: boolean) => {
+      if (
+        gameState !== 'playing' ||
+        gameOver ||
+        isDragging ||
+        undosLeft <= 0 ||
+        !undoSnapshot
+      ) {
+        return;
+      }
+
+      timers.clearAllTimeouts();
+      resetDragInteraction();
+      setHintState(null);
+      setClearingCells(new Map());
+      setNewlyPlacedCells(new Set());
+      setGrid(undoSnapshot.grid);
+      setShapes(undoSnapshot.shapes);
+      setScore(undoSnapshot.score);
+      setComboStreak(undoSnapshot.comboStreak);
+      setRunLinesCleared(undoSnapshot.runLinesCleared);
+      setRunBestCombo(undoSnapshot.runBestCombo);
+      setUndosLeft((prev) => prev - 1);
+      setUndoSnapshot(null);
+      sounds.playPickup();
+      addFloatingText(copy.undoUsed);
+      announce(copy.undoUsed);
+
+      if (gameMode !== 'blitz') {
+        progress.persistActiveGame({
+          mode: gameMode,
+          ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
+          seed: mySeed,
+          grid: undoSnapshot.grid,
+          shapes: undoSnapshot.shapes,
+          score: undoSnapshot.score,
+          comboStreak: undoSnapshot.comboStreak,
+          hasRevived,
+          hintsLeft,
+          updatedAt: Date.now(),
+        });
+      }
+    },
+    [
+      addFloatingText,
+      announce,
+      copy.undoUsed,
+      gameMode,
+      gameOver,
+      gameState,
+      hasRevived,
+      hintsLeft,
+      mySeed,
+      progress,
+      resetDragInteraction,
+      timers,
+      todayKey,
+      undoSnapshot,
+      undosLeft,
+    ],
+  );
+
   const useRotatePowerup = useCallback(() => {
     setHintState(null);
     if (progress.rotateUses > 0) {
+      setUndoSnapshot(null);
       setShapes((prev) => prev.map((item) => (item ? rotateShape(item) : null)));
       progress.setRotateUses((prev) => prev - 1);
     } else {
@@ -650,6 +843,7 @@ export function useGameplayLoop({
   const useTrashPowerup = useCallback(() => {
     setHintState(null);
     if (progress.trashUses > 0) {
+      setUndoSnapshot(null);
       setShapes((prev) => prev.map((item) => (item ? getRandomShape() : null)));
       progress.setTrashUses((prev) => prev - 1);
     } else {
@@ -677,7 +871,12 @@ export function useGameplayLoop({
     }
   }, [addFloatingText, announce, copy.copyError, copy.copySuccess, mySeed, score]);
 
-  const activeBestDisplay = gameMode === 'daily' ? progress.dailyBestScore : progress.highScore;
+  const activeBestDisplay =
+    gameMode === 'daily'
+      ? progress.dailyBestScore
+      : gameMode === 'blitz'
+        ? progress.blitzBestScore
+        : progress.highScore;
   const recordGoal = runStartBest > 0 ? runStartBest : activeBestDisplay;
   const recordPassed = runStartBest > 0 && score > runStartBest;
   const recordPercent =
@@ -703,6 +902,9 @@ export function useGameplayLoop({
     runLinesCleared,
     runBestCombo,
     hintsLeft,
+    undosLeft,
+    canUndo: gameState === 'playing' && !gameOver && undosLeft > 0 && undoSnapshot !== null,
+    blitzSecondsLeft,
     gameOver,
     gameState,
     clearingCells,
@@ -727,10 +929,12 @@ export function useGameplayLoop({
     resetGame,
     startPlaying,
     startDailyChallenge,
+    startBlitzMode,
     resumeSavedGame,
     startTutorial,
     returnToMenu,
     useSmartHint,
+    useUndoMove,
     useRotatePowerup,
     useTrashPowerup,
     startReviveBonus,

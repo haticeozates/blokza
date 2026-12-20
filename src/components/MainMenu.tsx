@@ -15,6 +15,7 @@ import {
   Swords,
   Target,
   Trophy,
+  Zap,
 } from 'lucide-react';
 import type { AuthStatusTone } from '../hooks/useCloudAuth';
 import type { DailyQuest, DailyQuestProgress } from '../utils/dailyQuest';
@@ -55,6 +56,8 @@ export interface MainMenuProps {
   dailyStreak?: DailyStreakState;
   /** Best score achieved on today's Daily Board (`0` if not played yet). */
   dailyBestScore?: number;
+  /** Best score achieved in 60s Blitz mode (`0` if not played yet). */
+  blitzBestScore?: number;
   /** Whether a resumable in-progress game exists in storage. */
   hasSavedGame?: boolean;
   /** Signed-in Firebase user summary, or `null` for guest mode. */
@@ -93,6 +96,8 @@ export interface MainMenuProps {
   onResumeGame?: () => void;
   /** Starts today's deterministic Daily Board challenge. */
   onStartDailyChallenge?: () => void;
+  /** Starts a 60-second Blitz mode arcade run. */
+  onStartBlitzMode?: () => void;
   /** Starts the interactive tutorial. */
   onStartTutorial: () => void;
   /** Opens the name edit dialog. */
@@ -133,6 +138,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   nextReward,
   dailyStreak,
   dailyBestScore = 0,
+  blitzBestScore = 0,
   hasSavedGame = false,
   user,
   isAuthBusy,
@@ -152,6 +158,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onStartPlaying,
   onResumeGame,
   onStartDailyChallenge,
+  onStartBlitzMode,
   onStartTutorial,
   onOpenNameModal,
   onOpenLeaderboard,
@@ -268,21 +275,42 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </button>
           )}
 
-          {onStartDailyChallenge ? (
-            <button
-              type="button"
-              className="btn-daily-challenge"
-              onClick={onStartDailyChallenge}
-            >
-              <span>
-                <Calendar size={16} aria-hidden="true" /> {copy.dailyBoard}
-              </span>
-              <small>
-                {dailyBestScore > 0
-                  ? `${copy.dailyBestLabel}: ${dailyBestScore.toLocaleString()}`
-                  : copy.dailyBoardSubtitle}
-              </small>
-            </button>
+          {onStartDailyChallenge || onStartBlitzMode ? (
+            <div className="menu-modes-row">
+              {onStartDailyChallenge ? (
+                <button
+                  type="button"
+                  className="btn-daily-challenge"
+                  onClick={onStartDailyChallenge}
+                >
+                  <span className="mode-btn-title">
+                    <Calendar size={15} aria-hidden="true" /> {copy.dailyBoard}
+                  </span>
+                  <small>
+                    {dailyBestScore > 0
+                      ? `${copy.dailyBestLabel}: ${dailyBestScore.toLocaleString()}`
+                      : copy.dailyBoardSubtitle}
+                  </small>
+                </button>
+              ) : null}
+
+              {onStartBlitzMode ? (
+                <button
+                  type="button"
+                  className="btn-blitz-mode"
+                  onClick={onStartBlitzMode}
+                >
+                  <span className="mode-btn-title">
+                    <Zap size={15} aria-hidden="true" /> {copy.blitzShortLabel}
+                  </span>
+                  <small>
+                    {blitzBestScore > 0
+                      ? `${copy.blitzBestLabel}: ${blitzBestScore.toLocaleString()}`
+                      : copy.blitzSubtitle}
+                  </small>
+                </button>
+              ) : null}
+            </div>
           ) : null}
 
           {showFirstRunNudge ? (

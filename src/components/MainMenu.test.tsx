@@ -93,6 +93,25 @@ describe('MainMenu', () => {
     expect(screen.queryByText(/İlk kez mi/i)).not.toBeInTheDocument();
   });
 
+  it('renders the 60s Blitz mode button alongside Daily Board', () => {
+    const onStartBlitzMode = vi.fn();
+    render(
+      <MainMenu
+        {...buildProps({
+          lang: 'tr',
+          blitzBestScore: 1850,
+          onStartBlitzMode,
+        })}
+      />,
+    );
+
+    const blitzBtn = screen.getByRole('button', { name: /60s Hızlı Mod/i });
+    expect(blitzBtn).toHaveClass('btn-blitz-mode');
+    expect(screen.getByText(/Hızlı Mod Rekoru: 1[.,]850/i)).toBeInTheDocument();
+    fireEvent.click(blitzBtn);
+    expect(onStartBlitzMode).toHaveBeenCalledTimes(1);
+  });
+
   it('shows Resume + New Game row when a saved game exists', () => {
     const onResumeGame = vi.fn();
     const onStartPlaying = vi.fn();
