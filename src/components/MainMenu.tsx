@@ -336,15 +336,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           >
             <span style={{ width: `${dailyProgress.percent}%` }} />
           </div>
-          <small>
-            {dailyProgress.current} / {dailyQuest.goal} • {dailyQuest.reward}
-          </small>
-          {dailyProgress.completed && !dailyRewardClaimed ? (
-            <button type="button" className="daily-claim-btn" onClick={onClaimDailyReward}>
-              {copy.claimReward}
-            </button>
-          ) : null}
-          {dailyRewardClaimed ? <small className="daily-claimed">{copy.rewardClaimed}</small> : null}
+          <div className="daily-card-row">
+            <small>
+              {dailyProgress.current} / {dailyQuest.goal} • {dailyQuest.reward}
+            </small>
+            {dailyProgress.completed && !dailyRewardClaimed ? (
+              <button type="button" className="daily-claim-btn" onClick={onClaimDailyReward}>
+                {copy.claimReward}
+              </button>
+            ) : null}
+            {dailyRewardClaimed ? <small className="daily-claimed">{copy.rewardClaimed}</small> : null}
+          </div>
         </div>
 
         <div className="menu-progress-grid compact-summary-grid">

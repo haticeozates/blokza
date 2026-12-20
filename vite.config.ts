@@ -10,6 +10,8 @@ export default defineConfig({
     globals: true
   },
   build: {
+    // firebase-firestore (511.75 kB raw) is strictly lazy-loaded (0 B on guest initial load).
+    chunkSizeWarningLimit: 550,
     rolldownOptions: {
       output: {
         manualChunks(id) {

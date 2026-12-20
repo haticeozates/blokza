@@ -6,13 +6,15 @@ const DEFAULT_VOLUME = 0.8;
 const BGM_VOLUME_RATIO = 0.32;
 const MIN_GAIN = 0.0001;
 
-type SfxKey = 'pickup' | 'drop' | 'crush' | 'combo';
+type SfxKey = 'pickup' | 'drop' | 'crush' | 'combo' | 'gameover' | 'allclear';
 
 const SFX_URLS: Record<SfxKey, string> = {
   pickup: '/audio/pickup.mp3',
   drop: '/audio/drop.mp3',
   crush: '/audio/crush.mp3',
   combo: '/audio/combo.mp3',
+  gameover: '/audio/gameover.mp3',
+  allclear: '/audio/allclear.mp3',
 };
 
 const BGM_URL = '/audio/bgm.mp3';
@@ -477,6 +479,57 @@ class SoundSystem {
         duration: 0.22,
         delay: 0.07,
         ramp: 'linear',
+      });
+    });
+  }
+
+  /** Plays a gentle descending cadence when no legal moves remain (Game Over). */
+  playGameOver(): void {
+    this.withReadyContext((ctx) => {
+      const buffer = this.buffers.get('gameover');
+      if (buffer) {
+        this.playBuffer(ctx, buffer, 0.72, 1);
+        return;
+      }
+      this.scheduleTone(ctx, {
+        type: 'triangle',
+        startFreq: 392,
+        endFreq: 293.66,
+        peakGain: 0.28,
+        duration: 0.24,
+        ramp: 'linear',
+      });
+      this.scheduleTone(ctx, {
+        type: 'sine',
+        startFreq: 261.63,
+        endFreq: 196,
+        peakGain: 0.26,
+        duration: 0.34,
+        delay: 0.16,
+        ramp: 'linear',
+      });
+    });
+  }
+
+  /** Plays a bright celebratory fanfare when the player clears the entire 8×8 board. */
+  playAllClear(): void {
+    this.withReadyContext((ctx) => {
+      const buffer = this.buffers.get('allclear');
+      if (buffer) {
+        this.playBuffer(ctx, buffer, 0.8, 1);
+        return;
+      }
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        this.scheduleTone(ctx, {
+          type: 'triangle',
+          startFreq: freq,
+          endFreq: freq * 1.03,
+          peakGain: 0.26,
+          duration: 0.26,
+          delay: idx * 0.065,
+          ramp: 'linear',
+        });
       });
     });
   }

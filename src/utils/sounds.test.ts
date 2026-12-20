@@ -35,5 +35,7 @@ describe('sounds manager', () => {
     expect(() => sounds.playPop()).not.toThrow();
     expect(() => sounds.playCrush()).not.toThrow();
     expect(() => sounds.playCombo(3)).not.toThrow();
+    expect(() => sounds.playGameOver()).not.toThrow();
+    expect(() => sounds.playAllClear()).not.toThrow();
   });
 });
