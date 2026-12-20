@@ -26,4 +26,44 @@ describe('i18n dictionary integrity', () => {
     expect(t.tr.sourceRival).toBe('Hedef rakip');
     expect(t.en.sourceRival).toBe('Target rival');
   });
+
+  it('includes all Phase B retention, stats, hint, and daily board keys in TR and EN', () => {
+    const requiredKeys = [
+      'resumeGame',
+      'newGame',
+      'dailyBoard',
+      'dailyBoardSubtitle',
+      'dailyBestLabel',
+      'dailyStreakLabel',
+      'daysUnit',
+      'dailyWelcomeBonus',
+      'shareResult',
+      'shareCopied',
+      'shareFailed',
+      'hintLabel',
+      'hintUsed',
+      'noHintAvailable',
+      'allClearToast',
+      'newRecordToast',
+      'recordProgressLabel',
+      'recordBrokenLabel',
+      'tabQuests',
+      'tabStats',
+      'statsGamesPlayed',
+      'statsLinesCleared',
+      'statsBestCombo',
+      'statsAllClears',
+      'statsTotalScore',
+      'statsEmpty',
+      'quickMuteAria',
+      'quickUnmuteAria',
+      'modeClassic',
+      'modeDaily',
+    ] as const;
+
+    for (const key of requiredKeys) {
+      expect(t.tr[key].length).toBeGreaterThan(0);
+      expect(t.en[key].length).toBeGreaterThan(0);
+    }
+  });
 });

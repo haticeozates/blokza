@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Calendar,
   Crown,
   DoorClosed,
   DoorOpen,
@@ -8,6 +9,7 @@ import {
   Mail,
   Pencil,
   Play,
+  RotateCcw,
   Settings,
   Star,
   Swords,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { AuthStatusTone } from '../hooks/useCloudAuth';
 import type { DailyQuest, DailyQuestProgress } from '../utils/dailyQuest';
+import type { DailyStreakState } from '../utils/dailyStreak';
 import type { AuthUserSummary } from '../utils/firebase';
 import { t, type Language } from '../utils/i18n';
 import { getPlayerBadge, getPlayerBadgeLabel, type NextReward } from '../utils/rewards';
@@ -48,6 +51,12 @@ export interface MainMenuProps {
   levelInfo: LevelInfo;
   /** Next badge milestone descriptor, or `null` when maxed. */
   nextReward: NextReward;
+  /** Current daily play streak record. */
+  dailyStreak?: DailyStreakState;
+  /** Best score achieved on today's Daily Board (`0` if not played yet). */
+  dailyBestScore?: number;
+  /** Whether a resumable in-progress game exists in storage. */
+  hasSavedGame?: boolean;
   /** Signed-in Firebase user summary, or `null` for guest mode. */
   user: AuthUserSummary | null;
   /** Whether an auth operation is currently running. */
@@ -78,15 +87,19 @@ export interface MainMenuProps {
   onClaimWeeklyReward: () => void;
   /** Whether to show the first-run tutorial prompt. */
   showFirstRunNudge: boolean;
-  /** Starts a standard game session. */
+  /** Starts a fresh classic game session. */
   onStartPlaying: () => void;
+  /** Resumes the saved in-progress game session. */
+  onResumeGame?: () => void;
+  /** Starts today's deterministic Daily Board challenge. */
+  onStartDailyChallenge?: () => void;
   /** Starts the interactive tutorial. */
   onStartTutorial: () => void;
   /** Opens the name edit dialog. */
   onOpenNameModal: () => void;
   /** Opens the leaderboard modal. */
   onOpenLeaderboard: () => void;
-  /** Opens the quests modal. */
+  /** Opens the quests & stats modal. */
   onOpenQuests: () => void;
   /** Opens the settings modal. */
   onOpenSettings: () => void;
@@ -109,8 +122,8 @@ const BRAND_LETTERS = [
 
 /**
  * Accessible Blokza main menu featuring strict heading hierarchy (`<h1>` BLOKZA
- * hero first), dominant PLAY CTA, calm secondary navigation grid, profile/XP
- * progress bar, and daily/weekly challenge cards.
+ * hero first), streak pill, Resume/Play primary CTA, Daily Board button, calm
+ * secondary navigation grid, profile/XP progress bar, and daily/weekly cards.
  */
 export const MainMenu: React.FC<MainMenuProps> = ({
   lang,
@@ -118,6 +131,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   blocksPlaced,
   levelInfo,
   nextReward,
+  dailyStreak,
+  dailyBestScore = 0,
+  hasSavedGame = false,
   user,
   isAuthBusy,
   authStatusMessage,
@@ -134,6 +150,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onClaimWeeklyReward,
   showFirstRunNudge,
   onStartPlaying,
+  onResumeGame,
+  onStartDailyChallenge,
   onStartTutorial,
   onOpenNameModal,
   onOpenLeaderboard,
@@ -146,10 +164,23 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const copy = t[lang];
   const badge = getPlayerBadge(blocksPlaced);
   const badgeLabel = badge ? getPlayerBadgeLabel(badge, lang) : null;
+  const activeStreak = dailyStreak?.currentStreak ?? 0;
 
   return (
     <main className="main-menu">
       <div className="menu-actions">
+        {activeStreak > 0 ? (
+          <span
+            className="streak-pill"
+            aria-label={`${copy.dailyStreakLabel}: ${activeStreak} ${copy.daysUnit}`}
+          >
+            <Flame size={14} aria-hidden="true" />
+            <span>
+              {activeStreak} {copy.daysUnit}
+            </span>
+          </span>
+        ) : null}
+
         {user ? (
           <button
             type="button"
@@ -219,10 +250,40 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         <p className="menu-tagline">{copy.blocks}</p>
 
         <div className="menu-primary-cta">
-          <button type="button" className="btn-play-huge" onClick={onStartPlaying}>
-            <Play size={26} fill="currentColor" aria-hidden="true" />
-            <span>{copy.play}</span>
-          </button>
+          {hasSavedGame && onResumeGame ? (
+            <div className="menu-resume-row">
+              <button type="button" className="btn-play-huge" onClick={onResumeGame}>
+                <Play size={24} fill="currentColor" aria-hidden="true" />
+                <span>{copy.resumeGame}</span>
+              </button>
+              <button type="button" className="btn-secondary" onClick={onStartPlaying}>
+                <RotateCcw size={16} aria-hidden="true" />
+                <span>{copy.newGame}</span>
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="btn-play-huge" onClick={onStartPlaying}>
+              <Play size={26} fill="currentColor" aria-hidden="true" />
+              <span>{copy.play}</span>
+            </button>
+          )}
+
+          {onStartDailyChallenge ? (
+            <button
+              type="button"
+              className="btn-daily-challenge"
+              onClick={onStartDailyChallenge}
+            >
+              <span>
+                <Calendar size={16} aria-hidden="true" /> {copy.dailyBoard}
+              </span>
+              <small>
+                {dailyBestScore > 0
+                  ? `${copy.dailyBestLabel}: ${dailyBestScore.toLocaleString()}`
+                  : copy.dailyBoardSubtitle}
+              </small>
+            </button>
+          ) : null}
 
           {showFirstRunNudge ? (
             <div className="tutorial-nudge">

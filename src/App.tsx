@@ -1,5 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Flame, Home, Mail, Play, RotateCw, Settings, Star, Trash2, Trophy } from 'lucide-react';
+import {
+  Flame,
+  Home,
+  Lightbulb,
+  Mail,
+  Play,
+  RotateCw,
+  Settings,
+  Star,
+  Trash2,
+  Trophy,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameBoard, type FloatingTextItem } from './components/GameBoard';
 import { GameOverModal, type ChallengeTarget } from './components/GameOverModal';
@@ -15,6 +28,7 @@ import { useCloudAuth } from './hooks/useCloudAuth';
 import { useGameTimers } from './hooks/useGameTimers';
 import { useMidnightRefresh } from './hooks/useMidnightRefresh';
 import { usePlayerProgress } from './hooks/usePlayerProgress';
+import { getDailyChallengeSeed } from './utils/dailyChallenge';
 import {
   GRID_SIZE,
   buildTutorialState,
@@ -22,8 +36,10 @@ import {
   checkGameOver,
   clearFullLines,
   createEmptyGrid,
+  findBestMove,
   getRandomShape,
   getRandomShapes,
+  isBoardEmpty,
   isTutorialDropValid,
   placeShape,
   rotateShape,
@@ -34,6 +50,7 @@ import { t } from './utils/i18n';
 import { saveLocalLeaderboardEntry } from './utils/localLeaderboard';
 import { getOrCreatePlayerName } from './utils/playerIdentity';
 import { applyReviveClear, getReviveClearCells } from './utils/revive';
+import type { GameMode } from './utils/savedGame';
 import { setSeed } from './utils/seededRandom';
 import { sounds } from './utils/sounds';
 import { safeStorage } from './utils/storage';
@@ -42,6 +59,14 @@ const Leaderboard = React.lazy(() => import('./components/Leaderboard'));
 const Quests = React.lazy(() => import('./components/Quests'));
 
 type ActiveModal = 'leaderboard' | 'quests' | 'settings' | 'contact' | 'exit' | 'name' | null;
+
+interface HintHighlight {
+  pieceIndex: number;
+  cells: Set<string>;
+}
+
+const INITIAL_HINTS_PER_GAME = 3;
+const ALL_CLEAR_BONUS = 1000;
 
 const parseInitialChallenge = (): {
   target: ChallengeTarget | null;
@@ -73,6 +98,19 @@ const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const fireCelebrationConfetti = (particleCount: number, spread = 75): void => {
+  if (prefersReducedMotion()) return;
+  void import('canvas-confetti').then(({ default: fireConfetti }) => {
+    fireConfetti({
+      particleCount,
+      spread,
+      origin: { y: 0.55 },
+      ticks: 110,
+      colors: ['#66f2d5', '#ffd166', '#ff7a88', '#9d7bff'],
+    });
+  });
+};
+
 function App() {
   const timers = useGameTimers();
   const { todayKey, weekKey, refreshDateKeys } = useMidnightRefresh();
@@ -80,6 +118,7 @@ function App() {
   const initialSeedInfo = useMemo(() => parseInitialChallenge(), []);
   const [challengeTarget] = useState<ChallengeTarget | null>(() => initialSeedInfo.target);
   const [mySeed, setMySeed] = useState<number>(() => initialSeedInfo.seed);
+  const [gameMode, setGameMode] = useState<GameMode>('classic');
 
   const [grid, setGrid] = useState<Grid>(() => createEmptyGrid());
   const [shapes, setShapes] = useState<(Shape | null)[]>(() => {
@@ -88,9 +127,16 @@ function App() {
   });
   const [score, setScore] = useState(0);
   const [comboStreak, setComboStreak] = useState(0);
+  const [runLinesCleared, setRunLinesCleared] = useState(0);
+  const [runBestCombo, setRunBestCombo] = useState(0);
+  const [runStartBest, setRunStartBest] = useState(0);
+  const [passedRecordThisRun, setPassedRecordThisRun] = useState(false);
+  const [hintsLeft, setHintsLeft] = useState(INITIAL_HINTS_PER_GAME);
   const [gameOver, setGameOver] = useState(false);
   const [gameState, setGameState] = useState<'menu' | 'playing' | 'tutorial'>('menu');
   const [clearingCells, setClearingCells] = useState<Map<string, string | null>>(() => new Map());
+  const [newlyPlacedCells, setNewlyPlacedCells] = useState<Set<string>>(() => new Set());
+  const [hintState, setHintState] = useState<HintHighlight | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
 
   const [isShaking, setIsShaking] = useState(false);
@@ -202,19 +248,24 @@ function App() {
     if (progress.isHapticsEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
       navigator.vibrate([80, 40, 120]);
     }
-    if (!prefersReducedMotion()) {
-      void import('canvas-confetti').then(({ default: fireConfetti }) => {
-        fireConfetti({
-          particleCount: Math.min(80, cellsToClear.length * 4),
-          spread: 75,
-          origin: { y: 0.55 },
-          ticks: 110,
-          colors: ['#66f2d5', '#ffd166', '#ff7a88', '#9d7bff'],
-        });
-      });
-    }
+    fireCelebrationConfetti(Math.min(80, cellsToClear.length * 4), 75);
     timers.scheduleTimeout(() => {
-      setGrid((prev) => applyReviveClear(prev, cellsToClear));
+      setGrid((prev) => {
+        const cleared = applyReviveClear(prev, cellsToClear);
+        progress.persistActiveGame({
+          mode: gameMode,
+          ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
+          seed: mySeed,
+          grid: cleared,
+          shapes,
+          score,
+          comboStreak,
+          hasRevived: true,
+          hintsLeft,
+          updatedAt: Date.now(),
+        });
+        return cleared;
+      });
       setClearingCells(new Map());
     }, 420);
   }, [
@@ -222,18 +273,31 @@ function App() {
     announce,
     bonusPowerupTarget,
     bonusTimer,
+    comboStreak,
     copy.lastChanceToast,
     copy.powerupAddedToast,
+    gameMode,
     grid,
+    hintsLeft,
     isPreparingBonus,
+    mySeed,
     progress,
+    score,
+    shapes,
     timers,
+    todayKey,
     triggerShake,
   ]);
 
   const handleGameOver = useCallback(
     (finalScore: number, updatedBlocks: number) => {
       setGameOver(true);
+      setHintState(null);
+      progress.discardActiveGame();
+      progress.recordCompletedRun(finalScore);
+      if (gameMode === 'daily') {
+        progress.recordDailyScore(finalScore);
+      }
       progress.updateWeeklyStats((prev) => ({
         ...prev,
         gamesPlayed: prev.gamesPlayed + 1,
@@ -246,7 +310,7 @@ function App() {
       }
       announce(`${copy.gameOver} ${finalScore}`);
     },
-    [announce, copy.gameOver, progress],
+    [announce, copy.gameOver, gameMode, progress],
   );
 
   const applyTutorialStep = useCallback((step: number) => {
@@ -263,6 +327,8 @@ function App() {
       }
       if (!canPlaceShape(grid, shape, boardRow, boardCol)) return false;
 
+      setHintState(null);
+
       if (progress.isHapticsEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate(30);
       }
@@ -270,9 +336,18 @@ function App() {
       let newGrid = placeShape(grid, shape, boardRow, boardCol);
       sounds.playPop();
 
+      const placedKeys = new Set<string>();
+      for (let r = 0; r < shape.matrix.length; r++) {
+        for (let c = 0; c < shape.matrix[r].length; c++) {
+          if (shape.matrix[r][c]) {
+            placedKeys.add(`${boardRow + r}-${boardCol + c}`);
+          }
+        }
+      }
+
       const newShapes = [...shapes];
       newShapes[shapeIndex] = null;
-      const cellCount = shape.matrix.reduce((sum, row) => sum + row.filter(Boolean).length, 0);
+      const cellCount = placedKeys.size;
       let newScore = score + cellCount * 25;
       const { newGrid: clearedGrid, clearedCount, clearedRows, clearedCols } =
         clearFullLines(newGrid);
@@ -280,16 +355,26 @@ function App() {
       const multiplier = clearedCount > 1 ? clearedCount : 1;
       progress.addXp(10 + (clearedCount > 0 ? clearedCount * 100 * multiplier : 0));
 
+      let nextCombo = 0;
       if (clearedCount > 0) {
         if (progress.isHapticsEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
           navigator.vibrate([100, 50, 100]);
         }
-        const nextCombo = comboStreak + 1;
+        nextCombo = comboStreak + 1;
         setComboStreak(nextCombo);
+        setRunLinesCleared((prev) => prev + clearedCount);
+        setRunBestCombo((prev) => Math.max(prev, nextCombo));
         newScore += clearedCount * 250 * multiplier * nextCombo;
         sounds.playCrush();
 
-        if (nextCombo > 1) {
+        const isAllClear = isBoardEmpty(clearedGrid);
+        if (isAllClear) {
+          newScore += ALL_CLEAR_BONUS;
+          sounds.playCombo(5);
+          addFloatingText(copy.allClearToast);
+          announce(copy.allClearToast);
+          fireCelebrationConfetti(70, 90);
+        } else if (nextCombo > 1) {
           sounds.playCombo(nextCombo);
           const comboToast = `${copy.comboText} x${nextCombo}!`;
           addFloatingText(comboToast);
@@ -299,14 +384,25 @@ function App() {
           addFloatingText(multiToast);
           announce(multiToast);
         }
+
+        if (gameState === 'playing') {
+          progress.recordLinesCleared(clearedCount, nextCombo, isAllClear);
+        }
+
         triggerShake();
 
         const clearing = new Map<string, string | null>();
         clearedRows.forEach((r) => {
-          for (let c = 0; c < GRID_SIZE; c++) clearing.set(`${r}-${c}`, newGrid[r][c]);
+          for (let c = 0; c < GRID_SIZE; c++) {
+            clearing.set(`${r}-${c}`, newGrid[r][c]);
+            placedKeys.delete(`${r}-${c}`);
+          }
         });
         clearedCols.forEach((c) => {
-          for (let r = 0; r < GRID_SIZE; r++) clearing.set(`${r}-${c}`, newGrid[r][c]);
+          for (let r = 0; r < GRID_SIZE; r++) {
+            clearing.set(`${r}-${c}`, newGrid[r][c]);
+            placedKeys.delete(`${r}-${c}`);
+          }
         });
         setClearingCells(clearing);
         timers.scheduleTimeout(() => setClearingCells(new Map()), 520);
@@ -315,9 +411,28 @@ function App() {
         setComboStreak(0);
       }
 
+      if (placedKeys.size > 0) {
+        setNewlyPlacedCells(placedKeys);
+        timers.scheduleTimeout(() => setNewlyPlacedCells(new Set()), 300);
+      }
+
       setGrid(newGrid);
       setScore(newScore);
-      progress.recordHighScore(newScore);
+
+      if (gameState === 'playing') {
+        progress.recordHighScore(newScore);
+        if (gameMode === 'daily') {
+          progress.recordDailyScore(newScore);
+        }
+        if (!passedRecordThisRun && runStartBest > 0 && newScore > runStartBest) {
+          setPassedRecordThisRun(true);
+          addFloatingText(copy.newRecordToast);
+          announce(copy.newRecordToast);
+          sounds.playCombo(3);
+          fireCelebrationConfetti(60, 80);
+        }
+      }
+
       progress.updateDailyStats((prev) => ({
         blocksPlaced: prev.blocksPlaced + 1,
         linesCleared: prev.linesCleared + clearedCount,
@@ -332,13 +447,27 @@ function App() {
           else if (tutorialStep === 2) applyTutorialStep(3);
           else setTutorialComplete(true);
         }, clearedCount > 0 ? 750 : 300);
-      } else if (newShapes.every((slot) => slot === null)) {
-        const nextShapes = getRandomShapes(3, newGrid);
-        setShapes(nextShapes);
-        if (checkGameOver(newGrid, nextShapes)) handleGameOver(newScore, nextBlocksPlaced);
       } else {
-        setShapes(newShapes);
-        if (checkGameOver(newGrid, newShapes)) handleGameOver(newScore, nextBlocksPlaced);
+        const finalShapes = newShapes.every((slot) => slot === null)
+          ? getRandomShapes(3, newGrid)
+          : newShapes;
+        setShapes(finalShapes);
+        if (checkGameOver(newGrid, finalShapes)) {
+          handleGameOver(newScore, nextBlocksPlaced);
+        } else {
+          progress.persistActiveGame({
+            mode: gameMode,
+            ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
+            seed: mySeed,
+            grid: newGrid,
+            shapes: finalShapes,
+            score: newScore,
+            comboStreak: nextCombo,
+            hasRevived,
+            hintsLeft,
+            updatedAt: Date.now(),
+          });
+        }
       }
       return true;
     },
@@ -347,16 +476,25 @@ function App() {
       announce,
       applyTutorialStep,
       comboStreak,
+      copy.allClearToast,
       copy.comboGreat,
       copy.comboPerfect,
       copy.comboText,
+      copy.newRecordToast,
+      gameMode,
       gameState,
       grid,
       handleGameOver,
+      hasRevived,
+      hintsLeft,
+      mySeed,
+      passedRecordThisRun,
       progress,
+      runStartBest,
       score,
       shapes,
       timers,
+      todayKey,
       triggerShake,
       tutorialStep,
     ],
@@ -371,28 +509,90 @@ function App() {
     onPlaceShape: attemptPlaceShape,
   });
 
+  const initializeRun = useCallback(
+    (mode: GameMode) => {
+      timers.clearAllTimeouts();
+      boardDrag.resetInteraction();
+      progress.discardActiveGame();
+      const nextSeed =
+        mode === 'daily'
+          ? getDailyChallengeSeed(todayKey)
+          : challengeTarget
+            ? challengeTarget.seed
+            : Date.now();
+      setGameMode(mode);
+      setMySeed(nextSeed);
+      setSeed(nextSeed);
+      setGrid(createEmptyGrid());
+      setShapes(getRandomShapes(3));
+      setScore(0);
+      setComboStreak(0);
+      setRunLinesCleared(0);
+      setRunBestCombo(0);
+      setRunStartBest(mode === 'daily' ? progress.dailyBestScore : progress.highScore);
+      setPassedRecordThisRun(false);
+      setHintsLeft(INITIAL_HINTS_PER_GAME);
+      setGameOver(false);
+      setHasRevived(false);
+      setClearingCells(new Map());
+      setNewlyPlacedCells(new Set());
+      setHintState(null);
+    },
+    [boardDrag, challengeTarget, progress, timers, todayKey],
+  );
+
   const resetGame = useCallback(() => {
-    timers.clearAllTimeouts();
-    boardDrag.resetInteraction();
-    const nextSeed = challengeTarget ? challengeTarget.seed : Date.now();
-    setMySeed(nextSeed);
-    setSeed(nextSeed);
-    setGrid(createEmptyGrid());
-    setShapes(getRandomShapes(3));
-    setScore(0);
-    setGameOver(false);
-    setComboStreak(0);
-    setHasRevived(false);
-    setClearingCells(new Map());
-  }, [boardDrag, challengeTarget, timers]);
+    initializeRun(gameMode);
+  }, [gameMode, initializeRun]);
 
   const startPlaying = useCallback(() => {
     refreshDateKeys();
-    resetGame();
+    initializeRun('classic');
     progress.recordGameStart();
+    progress.recordGameDay();
     setGameState('playing');
     sounds.playPop();
-  }, [progress, refreshDateKeys, resetGame]);
+  }, [initializeRun, progress, refreshDateKeys]);
+
+  const startDailyChallenge = useCallback(() => {
+    refreshDateKeys();
+    initializeRun('daily');
+    progress.recordGameStart();
+    progress.recordGameDay();
+    setGameState('playing');
+    sounds.playPop();
+  }, [initializeRun, progress, refreshDateKeys]);
+
+  const resumeSavedGame = useCallback(() => {
+    const saved = progress.savedGame;
+    if (!saved) {
+      startPlaying();
+      return;
+    }
+    refreshDateKeys();
+    timers.clearAllTimeouts();
+    boardDrag.resetInteraction();
+    setGameMode(saved.mode);
+    setMySeed(saved.seed);
+    setSeed(saved.seed);
+    setGrid(saved.grid);
+    setShapes(saved.shapes);
+    setScore(saved.score);
+    setComboStreak(saved.comboStreak);
+    setRunLinesCleared(0);
+    setRunBestCombo(saved.comboStreak);
+    const baseline = saved.mode === 'daily' ? progress.dailyBestScore : progress.highScore;
+    setRunStartBest(baseline);
+    setPassedRecordThisRun(baseline > 0 && saved.score > baseline);
+    setHintsLeft(saved.hintsLeft);
+    setHasRevived(saved.hasRevived);
+    setGameOver(false);
+    setClearingCells(new Map());
+    setNewlyPlacedCells(new Set());
+    setHintState(null);
+    setGameState('playing');
+    sounds.playPop();
+  }, [boardDrag, progress, refreshDateKeys, startPlaying, timers]);
 
   const startTutorial = useCallback(() => {
     timers.clearAllTimeouts();
@@ -404,6 +604,8 @@ function App() {
     setShowTutorialIntro(true);
     setGameOver(false);
     setScore(0);
+    setHintState(null);
+    setNewlyPlacedCells(new Set());
     applyTutorialStep(1);
   }, [applyTutorialStep, boardDrag, progress, timers]);
 
@@ -412,8 +614,82 @@ function App() {
     boardDrag.resetInteraction();
     setActiveModal(null);
     setGameOver(false);
+    setHintState(null);
     setGameState('menu');
   }, [boardDrag, timers]);
+
+  const handleUseSmartHint = useCallback(() => {
+    if (hintsLeft <= 0 || gameOver || boardDrag.draggingShape !== null) return;
+    const suggestion = findBestMove(grid, shapes);
+    if (!suggestion) {
+      addFloatingText(copy.noHintAvailable);
+      announce(copy.noHintAvailable);
+      return;
+    }
+    const targetShape = shapes[suggestion.shapeIndex];
+    if (!targetShape) return;
+
+    const cells = new Set<string>();
+    for (let r = 0; r < targetShape.matrix.length; r++) {
+      for (let c = 0; c < targetShape.matrix[r].length; c++) {
+        if (targetShape.matrix[r][c]) {
+          cells.add(`${suggestion.row + r}-${suggestion.col + c}`);
+        }
+      }
+    }
+
+    const nextHintsLeft = hintsLeft - 1;
+    setHintsLeft(nextHintsLeft);
+    setHintState({ pieceIndex: suggestion.shapeIndex, cells });
+    sounds.playPickup();
+    announce(copy.hintUsed);
+
+    if (gameState === 'playing') {
+      progress.persistActiveGame({
+        mode: gameMode,
+        ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
+        seed: mySeed,
+        grid,
+        shapes,
+        score,
+        comboStreak,
+        hasRevived,
+        hintsLeft: nextHintsLeft,
+        updatedAt: Date.now(),
+      });
+    }
+
+    timers.scheduleTimeout(() => setHintState(null), 2200);
+  }, [
+    addFloatingText,
+    announce,
+    boardDrag.draggingShape,
+    comboStreak,
+    copy.hintUsed,
+    copy.noHintAvailable,
+    gameMode,
+    gameOver,
+    gameState,
+    grid,
+    hasRevived,
+    hintsLeft,
+    mySeed,
+    progress,
+    score,
+    shapes,
+    timers,
+    todayKey,
+  ]);
+
+  const handleToggleSound = useCallback(() => {
+    const next = !progress.isSoundEnabled;
+    progress.setIsSoundEnabled(next);
+    sounds.enabled = next;
+    if (next) {
+      sounds.unlock();
+      sounds.playPop();
+    }
+  }, [progress]);
 
   const copyChallengeLink = useCallback(async () => {
     const link = `${window.location.origin}?challenge=${mySeed}&score=${score}`;
@@ -436,6 +712,12 @@ function App() {
           : copy.tutorialTooltip3
       : null;
 
+  const activeBestDisplay = gameMode === 'daily' ? progress.dailyBestScore : progress.highScore;
+  const recordGoal = runStartBest > 0 ? runStartBest : activeBestDisplay;
+  const recordPassed = runStartBest > 0 && score > runStartBest;
+  const recordPercent =
+    recordGoal > 0 ? Math.min(100, Math.round((score / recordGoal) * 100)) : 0;
+
   const sharedModals = (
     <>
       {activeModal === 'settings' ? (
@@ -446,15 +728,7 @@ function App() {
           onChangeTheme={progress.setTheme}
           blocksPlaced={progress.blocksPlaced}
           isSoundEnabled={progress.isSoundEnabled}
-          onToggleSound={() => {
-            const next = !progress.isSoundEnabled;
-            progress.setIsSoundEnabled(next);
-            sounds.enabled = next;
-            if (next) {
-              sounds.unlock();
-              sounds.playPop();
-            }
-          }}
+          onToggleSound={handleToggleSound}
           isMusicEnabled={progress.isMusicEnabled}
           onToggleMusic={progress.toggleMusic}
           soundVolume={progress.soundVolume}
@@ -518,6 +792,9 @@ function App() {
           blocksPlaced={progress.blocksPlaced}
           levelInfo={progress.levelInfo}
           nextReward={progress.nextReward}
+          dailyStreak={progress.dailyStreak}
+          dailyBestScore={progress.dailyBestScore}
+          hasSavedGame={progress.savedGame !== null}
           user={cloudAuth.user}
           isAuthBusy={cloudAuth.isAuthBusy}
           authStatusMessage={cloudAuth.statusMessage}
@@ -534,6 +811,8 @@ function App() {
           onClaimWeeklyReward={progress.claimWeeklyReward}
           showFirstRunNudge={progress.showFirstRunNudge}
           onStartPlaying={startPlaying}
+          onResumeGame={resumeSavedGame}
+          onStartDailyChallenge={startDailyChallenge}
           onStartTutorial={startTutorial}
           onOpenNameModal={() => setActiveModal('name')}
           onOpenLeaderboard={() => setActiveModal('leaderboard')}
@@ -559,6 +838,7 @@ function App() {
                 <Quests
                   onClose={() => setActiveModal(null)}
                   blocksPlaced={progress.blocksPlaced}
+                  playerStats={progress.playerStats}
                   lang={progress.lang}
                 />
               )}
@@ -589,14 +869,30 @@ function App() {
           >
             <Home size={22} aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={copy.settings}
-            onClick={() => setActiveModal('settings')}
-          >
-            <Settings size={22} aria-hidden="true" />
-          </button>
+
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={progress.isSoundEnabled ? copy.quickMuteAria : copy.quickUnmuteAria}
+              aria-pressed={!progress.isSoundEnabled}
+              onClick={handleToggleSound}
+            >
+              {progress.isSoundEnabled ? (
+                <Volume2 size={22} aria-hidden="true" />
+              ) : (
+                <VolumeX size={22} aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={copy.settings}
+              onClick={() => setActiveModal('settings')}
+            >
+              <Settings size={22} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="header">
@@ -605,10 +901,34 @@ function App() {
             <span className="score-value">{score.toLocaleString()}</span>
           </div>
           <div className="score-box">
-            <span className="score-label">{copy.highScore}</span>
-            <span className="score-value">{progress.highScore.toLocaleString()}</span>
+            <span className="score-label">
+              {gameMode === 'daily' ? copy.dailyBestLabel : copy.highScore}
+            </span>
+            <span className="score-value">{activeBestDisplay.toLocaleString()}</span>
           </div>
         </div>
+
+        {gameState === 'playing' && recordGoal > 0 ? (
+          <div className="record-progress-wrap">
+            <div className="record-progress-header">
+              <span>{recordPassed ? copy.recordBrokenLabel : copy.recordProgressLabel}</span>
+              <span>{recordPercent}%</span>
+            </div>
+            <div
+              className="record-progress-track"
+              role="progressbar"
+              aria-valuenow={recordPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={copy.recordProgressLabel}
+            >
+              <span
+                className={`record-progress-fill ${recordPassed ? 'is-record' : ''}`}
+                style={{ width: `${recordPercent}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
 
         {comboStreak >= 3 ? (
           <div className="streak-counter" role="status">
@@ -626,6 +946,8 @@ function App() {
           previewPos={boardDrag.previewPos}
           keyboardCursor={boardDrag.keyboardCursor}
           clearingCells={clearingCells}
+          newlyPlacedCells={newlyPlacedCells}
+          hintCells={hintState?.cells}
           floatingTexts={floatingTexts}
           isTutorial={gameState === 'tutorial'}
           tutorialStep={tutorialStep}
@@ -637,6 +959,7 @@ function App() {
           shapes={shapes}
           draggingIndex={boardDrag.draggingShape?.index ?? null}
           selectedIndex={boardDrag.selectedPieceIndex}
+          hintPieceIndex={hintState?.pieceIndex ?? null}
           disabled={gameOver}
           tutorialTooltip={tutorialTooltip}
           onPointerDownShape={boardDrag.handlePointerDownShape}
@@ -654,6 +977,7 @@ function App() {
             }
             disabled={boardDrag.draggingShape !== null || gameOver}
             onClick={() => {
+              setHintState(null);
               if (progress.rotateUses > 0) {
                 setShapes((prev) => prev.map((item) => (item ? rotateShape(item) : null)));
                 progress.setRotateUses((prev) => prev - 1);
@@ -680,6 +1004,7 @@ function App() {
             }
             disabled={boardDrag.draggingShape !== null || gameOver}
             onClick={() => {
+              setHintState(null);
               if (progress.trashUses > 0) {
                 setShapes((prev) => prev.map((item) => (item ? getRandomShape() : null)));
                 progress.setTrashUses((prev) => prev - 1);
@@ -695,6 +1020,21 @@ function App() {
               {progress.trashUses > 0 ? progress.trashUses : <Star size={12} />}
             </span>
           </button>
+
+          {gameState === 'playing' ? (
+            <button
+              type="button"
+              className="powerup-btn powerup-hint-btn"
+              aria-label={`${copy.hintLabel} (${hintsLeft} ${copy.usesUnit})`}
+              disabled={boardDrag.draggingShape !== null || gameOver || hintsLeft <= 0}
+              onClick={handleUseSmartHint}
+            >
+              <Lightbulb size={22} aria-hidden="true" />
+              <span className="powerup-badge" aria-hidden="true">
+                {hintsLeft}
+              </span>
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -705,10 +1045,14 @@ function App() {
       {gameOver && !isPreparingBonus ? (
         <GameOverModal
           lang={progress.lang}
+          mode={gameMode}
+          dateKey={todayKey}
           score={score}
-          highScore={progress.highScore}
+          highScore={activeBestDisplay}
+          bestCombo={runBestCombo}
+          linesCleared={runLinesCleared}
           hasRevived={hasRevived}
-          challengeTarget={challengeTarget}
+          challengeTarget={gameMode === 'classic' ? challengeTarget : null}
           onRevive={() => {
             setBonusPowerupTarget(null);
             setIsPreparingBonus(true);

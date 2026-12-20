@@ -20,6 +20,9 @@ const buildProps = (overrides: Partial<MainMenuProps> = {}): MainMenuProps => {
     blocksPlaced: 120,
     levelInfo: { level: 3, title: 'Çaylak', progress: 40, currentLevelXp: 40, xpNeeded: 100 },
     nextReward: getNextReward(120),
+    dailyStreak: { currentStreak: 3, bestStreak: 5, lastPlayedDate: '2026-12-20' },
+    dailyBestScore: 2450,
+    hasSavedGame: false,
     user: null,
     isAuthBusy: false,
     authStatusMessage: null,
@@ -44,6 +47,8 @@ const buildProps = (overrides: Partial<MainMenuProps> = {}): MainMenuProps => {
     onClaimWeeklyReward: vi.fn(),
     showFirstRunNudge: true,
     onStartPlaying: vi.fn(),
+    onResumeGame: vi.fn(),
+    onStartDailyChallenge: vi.fn(),
     onStartTutorial: vi.fn(),
     onOpenNameModal: vi.fn(),
     onOpenLeaderboard: vi.fn(),
@@ -57,25 +62,54 @@ const buildProps = (overrides: Partial<MainMenuProps> = {}): MainMenuProps => {
 };
 
 describe('MainMenu', () => {
-  it('renders a single h1 BLOKZA hero and dominant PLAY CTA in TR and EN', () => {
+  it('renders a single h1 BLOKZA hero, streak pill, Daily Board button, and PLAY CTA in TR and EN', () => {
     const onStartPlaying = vi.fn();
-    const { rerender } = render(<MainMenu {...buildProps({ lang: 'tr', onStartPlaying })} />);
+    const onStartDailyChallenge = vi.fn();
+    const { rerender } = render(
+      <MainMenu {...buildProps({ lang: 'tr', onStartPlaying, onStartDailyChallenge })} />,
+    );
 
     const heading = screen.getByRole('heading', { level: 1, name: 'BLOKZA' });
     expect(heading).toBeInTheDocument();
+    expect(screen.getByText('3 Gün')).toBeInTheDocument();
 
     const playBtn = screen.getByRole('button', { name: 'OYNA' });
     expect(playBtn).toHaveClass('btn-play-huge');
     fireEvent.click(playBtn);
     expect(onStartPlaying).toHaveBeenCalledTimes(1);
 
-    // First-run tutorial nudge localized cleanly without TR leak in EN
+    const dailyBtn = screen.getByRole('button', { name: /GÜNÜN TAHTASI/i });
+    expect(dailyBtn).toHaveClass('btn-daily-challenge');
+    fireEvent.click(dailyBtn);
+    expect(onStartDailyChallenge).toHaveBeenCalledTimes(1);
+
     expect(screen.getByText(/30 saniyelik öğretici/i)).toBeInTheDocument();
 
-    rerender(<MainMenu {...buildProps({ lang: 'en', onStartPlaying })} />);
+    rerender(<MainMenu {...buildProps({ lang: 'en', onStartPlaying, onStartDailyChallenge })} />);
+    expect(screen.getByText('3 Days')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'PLAY' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /DAILY BOARD/i })).toBeInTheDocument();
     expect(screen.getByText(/30-second tutorial/i)).toBeInTheDocument();
     expect(screen.queryByText(/İlk kez mi/i)).not.toBeInTheDocument();
+  });
+
+  it('shows Resume + New Game row when a saved game exists', () => {
+    const onResumeGame = vi.fn();
+    const onStartPlaying = vi.fn();
+    render(
+      <MainMenu
+        {...buildProps({ lang: 'tr', hasSavedGame: true, onResumeGame, onStartPlaying })}
+      />,
+    );
+
+    const resumeBtn = screen.getByRole('button', { name: 'DEVAM ET' });
+    const newGameBtn = screen.getByRole('button', { name: 'YENİ OYUN' });
+    expect(resumeBtn).toHaveClass('btn-play-huge');
+
+    fireEvent.click(resumeBtn);
+    expect(onResumeGame).toHaveBeenCalledTimes(1);
+    fireEvent.click(newGameBtn);
+    expect(onStartPlaying).toHaveBeenCalledTimes(1);
   });
 
   it('uses an accessible Lucide edit button with no raw pencil emoji', () => {

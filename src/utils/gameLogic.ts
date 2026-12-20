@@ -395,3 +395,105 @@ export const isTutorialDropValid = (step: number, row: number, col: number): boo
   (step === 1 && row === 3 && col === 3) ||
   (step === 2 && row === 6 && col === 2) ||
   (step === 3 && row === 4 && col === 3);
+
+/** Recommended legal placement returned by `findBestMove`. */
+export interface SuggestedMove {
+  /** Zero-based index of the recommended piece in `shapes`. */
+  shapeIndex: number;
+  /** Target top-left row index (`0..7`). */
+  row: number;
+  /** Target top-left column index (`0..7`). */
+  col: number;
+  /** Number of rows and columns that will clear upon placement. */
+  clearedCount: number;
+}
+
+/**
+ * Checks whether every cell on the 8×8 board is empty (`null`).
+ * Used to detect All-Clear board wipes (`+1,000` bonus).
+ *
+ * @param grid - Current 8×8 board.
+ * @returns `true` if all 64 cells are `null`.
+ */
+export const isBoardEmpty = (grid: Grid): boolean =>
+  grid.every((row) => row.every((cell) => cell === null));
+
+const countIsolatedHoles = (grid: Grid): number => {
+  let holes = 0;
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (grid[r][c] !== null) continue;
+      const topBlocked = r === 0 || grid[r - 1][c] !== null;
+      const bottomBlocked = r === GRID_SIZE - 1 || grid[r + 1][c] !== null;
+      const leftBlocked = c === 0 || grid[r][c - 1] !== null;
+      const rightBlocked = c === GRID_SIZE - 1 || grid[r][c + 1] !== null;
+      if (topBlocked && bottomBlocked && leftBlocked && rightBlocked) {
+        holes++;
+      }
+    }
+  }
+  return holes;
+};
+
+/**
+ * Evaluates every legal placement across the active tray pieces using a pure
+ * deterministic heuristic (`clearedCount * 100 + adjacencyScore + centerBonus - holesCreated * 12`,
+ * plus an All-Clear bonus) to power the Smart Hint feature.
+ *
+ * @param grid - Current 8×8 board.
+ * @param shapes - Active tray slots (`null` denotes an already-used slot).
+ * @returns Highest-scoring `SuggestedMove`, or `null` when no legal move exists.
+ */
+export const findBestMove = (grid: Grid, shapes: (Shape | null)[]): SuggestedMove | null => {
+  const baselineHoles = countIsolatedHoles(grid);
+  let bestMove: SuggestedMove | null = null;
+  let bestScore = Number.NEGATIVE_INFINITY;
+
+  for (let shapeIndex = 0; shapeIndex < shapes.length; shapeIndex++) {
+    const shape = shapes[shapeIndex];
+    if (!shape) continue;
+
+    for (let row = 0; row < GRID_SIZE; row++) {
+      for (let col = 0; col < GRID_SIZE; col++) {
+        if (!canPlaceShape(grid, shape, row, col)) continue;
+
+        const placed = placeShape(grid, shape, row, col);
+        const { newGrid, clearedCount } = clearFullLines(placed);
+
+        let adjacencyScore = 0;
+        let centerBonus = 0;
+        const matrix = shape.matrix;
+
+        for (let r = 0; r < matrix.length; r++) {
+          for (let c = 0; c < matrix[r].length; c++) {
+            if (!matrix[r][c]) continue;
+            const gr = row + r;
+            const gc = col + c;
+
+            // Reward snug contact with existing filled cells or board borders
+            if (gr === 0 || grid[gr - 1][gc] !== null) adjacencyScore += 2;
+            if (gr === GRID_SIZE - 1 || grid[gr + 1][gc] !== null) adjacencyScore += 2;
+            if (gc === 0 || grid[gr][gc - 1] !== null) adjacencyScore += 2;
+            if (gc === GRID_SIZE - 1 || grid[gr][gc + 1] !== null) adjacencyScore += 2;
+
+            // Gentle preference for keeping open options near the center
+            const distFromCenter = Math.abs(gr - 3.5) + Math.abs(gc - 3.5);
+            centerBonus += Math.max(0, 4 - distFromCenter);
+          }
+        }
+
+        const holesCreated = Math.max(0, countIsolatedHoles(newGrid) - baselineHoles);
+        const allClearBonus = clearedCount > 0 && isBoardEmpty(newGrid) ? 500 : 0;
+        const moveScore =
+          clearedCount * 100 + adjacencyScore + centerBonus - holesCreated * 12 + allClearBonus;
+
+        if (moveScore > bestScore) {
+          bestScore = moveScore;
+          bestMove = { shapeIndex, row, col, clearedCount };
+        }
+      }
+    }
+  }
+
+  return bestMove;
+};

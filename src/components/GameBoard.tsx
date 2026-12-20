@@ -36,6 +36,10 @@ export interface GameBoardProps {
   keyboardCursor: BoardPosition | null;
   /** Map of `"row-col"` keys currently playing crush/shatter animation. */
   clearingCells: Map<string, string | null>;
+  /** Optional `"row-col"` keys freshly placed to trigger spring pop feedback. */
+  newlyPlacedCells?: ReadonlySet<string>;
+  /** Optional `"row-col"` keys highlighted by the Smart Hint feature. */
+  hintCells?: ReadonlySet<string>;
   /** Floating combo/toast feedback elements. */
   floatingTexts: FloatingTextItem[];
   /** Whether the interactive tutorial mode is active. */
@@ -65,7 +69,7 @@ const isTutorialTargetCell = (
 /**
  * Memoized 8×8 puzzle board supporting pointer hover previews, non-color
  * redundant valid/invalid placement indicators, line-clear previews, shatter
- * effects, and full keyboard cursor highlighting.
+ * effects, placement spring pops, smart-hint markers, and keyboard cursor focus.
  */
 export const GameBoard: React.FC<GameBoardProps> = React.memo(
   ({
@@ -77,6 +81,8 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(
     previewPos,
     keyboardCursor,
     clearingCells,
+    newlyPlacedCells,
+    hintCells,
     floatingTexts,
     isTutorial,
     tutorialStep,
@@ -120,6 +126,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(
 
         {grid.map((row, r) =>
           row.map((cell, c) => {
+            const cellKey = `${r}-${c}`;
             const isTutorialTarget = isTutorialTargetCell(isTutorial, tutorialStep, cell, r, c);
             const isPreviewClearing =
               previewInfo.previewClearedRows.has(r) || previewInfo.previewClearedCols.has(c);
@@ -134,14 +141,18 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(
               }
             }
 
-            const clearedColor = clearingCells.get(`${r}-${c}`);
+            const clearedColor = clearingCells.get(cellKey);
             const isClearing = Boolean(clearedColor);
+            const isNewlyPlaced = Boolean(cell && !isClearing && newlyPlacedCells?.has(cellKey));
+            const isHintTarget = Boolean(!cell && !isClearing && hintCells?.has(cellKey));
             const isKeyboardCursor =
               keyboardCursor !== null && keyboardCursor.row === r && keyboardCursor.col === c;
 
             const classNames = [
               'grid-cell',
               cell ? 'filled' : '',
+              isNewlyPlaced ? 'newly-placed' : '',
+              isHintTarget ? 'hint-target' : '',
               isClearing ? 'clearing' : '',
               isHoverTarget ? 'hover-target' : '',
               isHoverTarget && previewInfo.valid ? 'valid-target' : '',
@@ -163,7 +174,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(
 
             return (
               <div
-                key={`${r}-${c}`}
+                key={cellKey}
                 role="gridcell"
                 aria-label={`${copy.ariaCellLabel} ${r + 1}-${c + 1}, ${statusLabel}`}
                 className={classNames}

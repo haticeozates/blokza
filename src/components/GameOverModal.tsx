@@ -1,6 +1,8 @@
-import React from 'react';
-import { Home, Play, Share2, Star, Swords, Trophy } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calendar, Home, Play, Share2, Star, Swords, Trophy } from 'lucide-react';
+import { formatDailyShareText } from '../utils/dailyChallenge';
 import { t, type Language } from '../utils/i18n';
+import type { GameMode } from '../utils/savedGame';
 import { Modal } from './Modal';
 
 /** Challenge target metadata for head-to-head challenge runs. */
@@ -15,10 +17,18 @@ export interface ChallengeTarget {
 export interface GameOverModalProps {
   /** Active UI locale. */
   lang: Language;
+  /** Active game mode (`'classic'` or `'daily'`). */
+  mode?: GameMode;
+  /** Local date key (`YYYY-MM-DD`) when sharing a Daily Board result. */
+  dateKey?: string;
   /** Final run score. */
   score: number;
-  /** All-time device high score. */
+  /** All-time device high score (or daily best in daily mode). */
   highScore: number;
+  /** Best combo multiplier reached during this run. */
+  bestCombo?: number;
+  /** Total rows and columns cleared during this run. */
+  linesCleared?: number;
   /** Whether the player already used their free revive in this run. */
   hasRevived: boolean;
   /** Optional active friend challenge target. */
@@ -34,13 +44,18 @@ export interface GameOverModalProps {
 }
 
 /**
- * Accessible end-of-run dialog displaying run score, personal best, challenge
- * outcome or share action, optional revive CTA, restart, and menu return.
+ * Accessible end-of-run dialog displaying mode badge, run score, personal best,
+ * combo/line summary, Wordle-style daily result sharing, friend challenge CTA,
+ * optional revive, restart, and menu return.
  */
 export const GameOverModal: React.FC<GameOverModalProps> = ({
   lang,
+  mode = 'classic',
+  dateKey = '',
   score,
   highScore,
+  bestCombo = 0,
+  linesCleared = 0,
   hasRevived,
   challengeTarget,
   onRevive,
@@ -49,7 +64,24 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   onReturnToMenu,
 }) => {
   const copy = t[lang];
+  const [shareFeedback, setShareFeedback] = useState<'copied' | 'failed' | null>(null);
   const wonChallenge = challengeTarget !== null && score > challengeTarget.score;
+
+  const handleShareDailyResult = async () => {
+    const text = formatDailyShareText({
+      dateKey,
+      score,
+      bestCombo,
+      linesCleared,
+      lang,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setShareFeedback('copied');
+    } catch {
+      setShareFeedback('failed');
+    }
+  };
 
   return (
     <Modal
@@ -62,18 +94,61 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
       closeLabel={copy.closeLabel}
       dismissible={false}
     >
+      <span className="gameover-mode-pill">
+        {mode === 'daily' ? (
+          <>
+            <Calendar size={14} aria-hidden="true" />
+            <span>{copy.modeDaily}</span>
+          </>
+        ) : (
+          <span>{copy.modeClassic}</span>
+        )}
+      </span>
+
       <div className="gameover-stats">
         <div className="gameover-score">
           <span className="score-label">{copy.scoreLabel}</span>
           <span>{score.toLocaleString()}</span>
         </div>
         <div className="gameover-best">
-          <span className="score-label">{copy.bestLabel}</span>
+          <span className="score-label">
+            {mode === 'daily' ? copy.dailyBestLabel : copy.bestLabel}
+          </span>
           <span>{highScore.toLocaleString()}</span>
         </div>
       </div>
 
-      {challengeTarget ? (
+      <div className="stats-grid">
+        <div className="stat-tile">
+          <span className="stat-tile-value">x{bestCombo}</span>
+          <span className="stat-tile-label">{copy.statsBestCombo}</span>
+        </div>
+        <div className="stat-tile">
+          <span className="stat-tile-value">{linesCleared.toLocaleString()}</span>
+          <span className="stat-tile-label">{copy.statsLinesCleared}</span>
+        </div>
+      </div>
+
+      {mode === 'daily' ? (
+        <div className="modal-body">
+          <button
+            type="button"
+            className="btn-share"
+            onClick={() => void handleShareDailyResult()}
+          >
+            <Share2 size={18} aria-hidden="true" />
+            <span>{copy.shareResult}</span>
+          </button>
+          {shareFeedback ? (
+            <div
+              className={`status-banner ${shareFeedback === 'copied' ? 'status-banner--info' : 'status-banner--error'}`}
+              role="status"
+            >
+              <span>{shareFeedback === 'copied' ? copy.shareCopied : copy.shareFailed}</span>
+            </div>
+          ) : null}
+        </div>
+      ) : challengeTarget ? (
         <div
           className={`status-banner ${wonChallenge ? 'status-banner--info' : 'status-banner--error'}`}
           role="status"

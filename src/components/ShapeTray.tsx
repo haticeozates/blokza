@@ -13,6 +13,8 @@ export interface ShapeTrayProps {
   draggingIndex: number | null;
   /** Index of the piece currently selected via keyboard, or `null`. */
   selectedIndex: number | null;
+  /** Optional index of the piece highlighted by the Smart Hint feature. */
+  hintPieceIndex?: number | null;
   /** Whether pointer/keyboard selection is currently disabled (e.g., game over). */
   disabled: boolean;
   /** Optional tutorial tooltip text rendered above the tray. */
@@ -33,6 +35,7 @@ export const ShapeTray: React.FC<ShapeTrayProps> = React.memo(
     shapes,
     draggingIndex,
     selectedIndex,
+    hintPieceIndex = null,
     disabled,
     tutorialTooltip,
     onPointerDownShape,
@@ -51,6 +54,7 @@ export const ShapeTray: React.FC<ShapeTrayProps> = React.memo(
         {shapes.map((shape, idx) => {
           const isDragging = draggingIndex === idx;
           const isSelected = selectedIndex === idx;
+          const isHinted = hintPieceIndex === idx;
           const rows = shape?.matrix.length ?? 0;
           const cols = shape?.matrix[0]?.length ?? 0;
 
@@ -66,7 +70,7 @@ export const ShapeTray: React.FC<ShapeTrayProps> = React.memo(
               aria-pressed={isSelected}
               aria-disabled={disabled}
               aria-label={`${copy.ariaPieceLabel} ${idx + 1} (${rows}×${cols})`}
-              className={`shape-wrapper ${isDragging ? 'dragging' : ''} ${isSelected ? 'keyboard-selected' : ''}`}
+              className={`shape-wrapper ${isDragging ? 'dragging' : ''} ${isSelected ? 'keyboard-selected' : ''} ${isHinted ? 'hint-selected' : ''}`}
               onPointerDown={(event) => {
                 if (!disabled) {
                   onPointerDownShape(event, idx, shape);

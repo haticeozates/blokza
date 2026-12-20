@@ -1,15 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { readDailyBestScore, saveDailyBestScore } from '../utils/dailyChallenge';
 import {
   deserializeDailyStats,
   getDailyQuest,
   getDailyQuestProgress,
   type DailyQuestStats,
 } from '../utils/dailyQuest';
+import { readDailyStreak, recordDailyPlay, type DailyStreakState } from '../utils/dailyStreak';
 import type { CloudUserProgress } from '../utils/firebase';
 import { t, type Language } from '../utils/i18n';
 import { shouldShowTutorialNudge } from '../utils/onboarding';
 import { getOrCreatePlayerName, PLAYER_NAME_STORAGE_KEY } from '../utils/playerIdentity';
+import {
+  readPlayerStats,
+  recordLineStats,
+  recordRunStats,
+  type PlayerLifetimeStats,
+} from '../utils/playerStats';
 import { computeLevelInfo, getNextReward } from '../utils/rewards';
+import {
+  clearActiveGame,
+  loadActiveGame,
+  saveActiveGame,
+  type SavedGameState,
+} from '../utils/savedGame';
 import { sounds } from '../utils/sounds';
 import { safeStorage } from '../utils/storage';
 import { getInitialTheme, type Theme } from '../utils/theme';
@@ -34,16 +48,16 @@ export interface UsePlayerProgressOptions {
   todayKey: string;
   /** Reactive local Monday week key (`YYYY-MM-DD`). */
   weekKey: string;
-  /** Floating toast callback for level-up / quest reward feedback. */
+  /** Floating toast callback for level-up / quest / daily streak feedback. */
   onToast: (message: string) => void;
   /** Screen-reader announcement callback. */
   onAnnounce: (message: string) => void;
 }
 
 /**
- * Owns persisted player identity, preferences (theme, locale, audio/volume,
- * haptics), power-up inventory, XP/leveling, and daily/weekly quest progress
- * with safe storage persistence and midnight/week rollover synchronization.
+ * Owns persisted player identity, preferences (theme, locale, audio/music/volume,
+ * haptics), power-up inventory, XP/leveling, daily/weekly quests, daily streaks,
+ * daily board best score, lifetime stats, and resumable game state.
  */
 export function usePlayerProgress({
   todayKey,
@@ -79,6 +93,19 @@ export function usePlayerProgress({
     safeStorage.getInt('bb_games_started', 0, 0, 1_000_000),
   );
 
+  const [dailyStreak, setDailyStreak] = useState<DailyStreakState>(() =>
+    readDailyStreak(safeStorage),
+  );
+  const [dailyBestScore, setDailyBestScore] = useState<number>(() =>
+    readDailyBestScore(todayKey, safeStorage),
+  );
+  const [playerStats, setPlayerStats] = useState<PlayerLifetimeStats>(() =>
+    readPlayerStats(safeStorage),
+  );
+  const [savedGame, setSavedGame] = useState<SavedGameState | null>(() =>
+    loadActiveGame(safeStorage),
+  );
+
   const dailyQuest = useMemo(() => getDailyQuest(todayKey), [todayKey]);
   const weeklyChallenge = useMemo(() => getWeeklyChallenge(weekKey), [weekKey]);
 
@@ -110,6 +137,16 @@ export function usePlayerProgress({
   useEffect(() => {
     setDailyStats(deserializeDailyStats(safeStorage.getItem(`bb_daily_stats_${todayKey}`)));
     setDailyRewardClaimed(safeStorage.getItem(`bb_daily_claimed_${dailyQuest.id}`) === 'true');
+    setDailyStreak(readDailyStreak(safeStorage));
+    setDailyBestScore(readDailyBestScore(todayKey, safeStorage));
+    const currentSaved = loadActiveGame(safeStorage);
+    if (currentSaved?.mode === 'daily' && currentSaved.dateKey !== todayKey) {
+      clearActiveGame(safeStorage);
+      setSavedGame(null);
+    } else {
+      setSavedGame(currentSaved);
+    }
+
     const lastDate = safeStorage.getItem('bb_last_powerup_date');
     if (lastDate !== todayKey) {
       safeStorage.setItem('bb_last_powerup_date', todayKey);
@@ -185,6 +222,55 @@ export function usePlayerProgress({
     },
     [highScore],
   );
+
+  const recordGameDay = useCallback(() => {
+    const result = recordDailyPlay(todayKey, safeStorage);
+    setDailyStreak(result.state);
+    if (result.bonusAwarded) {
+      setRotateUses((prev) => prev + 1);
+      setTrashUses((prev) => prev + 1);
+      const toast = t[lang].dailyWelcomeBonus;
+      onToast(toast);
+      onAnnounce(toast);
+      sounds.playCombo(2);
+    }
+    return result;
+  }, [lang, onAnnounce, onToast, todayKey]);
+
+  const recordDailyScore = useCallback(
+    (candidateScore: number) => {
+      const nextBest = saveDailyBestScore(todayKey, candidateScore, safeStorage);
+      setDailyBestScore(nextBest);
+      return nextBest;
+    },
+    [todayKey],
+  );
+
+  const recordLinesCleared = useCallback(
+    (lines: number, combo: number, isAllClear: boolean) => {
+      const next = recordLineStats(lines, combo, isAllClear, safeStorage);
+      setPlayerStats(next);
+      return next;
+    },
+    [],
+  );
+
+  const recordCompletedRun = useCallback((score: number) => {
+    const next = recordRunStats({ score }, safeStorage);
+    setPlayerStats(next);
+    return next;
+  }, []);
+
+  const persistActiveGame = useCallback((state: SavedGameState) => {
+    if (saveActiveGame(state, safeStorage)) {
+      setSavedGame(state);
+    }
+  }, []);
+
+  const discardActiveGame = useCallback(() => {
+    clearActiveGame(safeStorage);
+    setSavedGame(null);
+  }, []);
 
   const updateDailyStats = useCallback(
     (updater: (stats: DailyQuestStats) => DailyQuestStats) => {
@@ -296,6 +382,10 @@ export function usePlayerProgress({
     setVolume,
     isHapticsEnabled,
     setIsHapticsEnabled,
+    dailyStreak,
+    dailyBestScore,
+    playerStats,
+    savedGame,
     dailyQuest,
     dailyProgress,
     dailyRewardClaimed,
@@ -308,6 +398,12 @@ export function usePlayerProgress({
     addXp,
     incrementBlocksPlaced,
     recordHighScore,
+    recordGameDay,
+    recordDailyScore,
+    recordLinesCleared,
+    recordCompletedRun,
+    persistActiveGame,
+    discardActiveGame,
     updateDailyStats,
     updateWeeklyStats,
     claimDailyReward,

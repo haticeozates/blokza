@@ -4,6 +4,8 @@ import {
   checkGameOver,
   clearFullLines,
   createEmptyGrid,
+  findBestMove,
+  isBoardEmpty,
   placeShape,
   rotateShape,
   type Shape,
@@ -49,5 +51,34 @@ describe('game logic', () => {
 
     expect(rotated.color).toBe('blue');
     expect(rotated.matrix).toEqual([[true, true], [true, false]]);
+  });
+
+  it('detects completely empty boards for All-Clear bonuses', () => {
+    const empty = createEmptyGrid();
+    expect(isBoardEmpty(empty)).toBe(true);
+
+    const occupied = placeShape(empty, shape([[true]]), 3, 4);
+    expect(isBoardEmpty(occupied)).toBe(false);
+  });
+
+  it('prefers line-clearing placements in findBestMove and returns null when stuck', () => {
+    const grid = createEmptyGrid();
+    for (let c = 0; c < 7; c++) {
+      grid[0][c] = 'filled';
+    }
+
+    const single = shape([[true]]);
+    const block2x2 = shape([[true, true], [true, true]]);
+    const move = findBestMove(grid, [block2x2, single, null]);
+
+    expect(move).toEqual({
+      shapeIndex: 1,
+      row: 0,
+      col: 7,
+      clearedCount: 1,
+    });
+
+    const fullGrid = createEmptyGrid().map((row) => row.map(() => 'filled'));
+    expect(findBestMove(fullGrid, [single, block2x2, null])).toBeNull();
   });
 });

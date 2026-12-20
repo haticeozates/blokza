@@ -1,6 +1,7 @@
-import React from 'react';
-import { CheckCircle2, Crown, Lock, Rocket, Star, Target, Unlock } from 'lucide-react';
+import React, { useState } from 'react';
+import { BarChart3, CheckCircle2, Crown, Lock, Rocket, Star, Target, Unlock } from 'lucide-react';
 import { t, type Language } from '../utils/i18n';
+import { createEmptyPlayerStats, type PlayerLifetimeStats } from '../utils/playerStats';
 import { Modal } from './Modal';
 
 /** Props accepted by `Quests`. */
@@ -9,10 +10,13 @@ export interface QuestsProps {
   onClose: () => void;
   /** Cumulative blocks placed by the player. */
   blocksPlaced: number;
+  /** Lifetime player statistics shown on the Stats tab. */
+  playerStats?: PlayerLifetimeStats;
   /** Active UI locale. */
   lang: Language;
 }
 
+type ModalTab = 'quests' | 'stats';
 type MilestoneRewardType = 'neon' | 'silver' | 'gold';
 
 interface MilestoneQuest {
@@ -62,11 +66,18 @@ const renderRewardIcon = (rewardType: MilestoneRewardType, isUnlocked: boolean) 
 };
 
 /**
- * Lazy-loaded milestone quests modal showing the active cumulative block target
- * and every unlockable theme/badge reward.
+ * Lazy-loaded modal with segmented tabs switching between milestone quests
+ * (`Görevler`) and lifetime gameplay statistics (`İstatistikler`).
  */
-const Quests: React.FC<QuestsProps> = ({ onClose, blocksPlaced, lang }) => {
+const Quests: React.FC<QuestsProps> = ({
+  onClose,
+  blocksPlaced,
+  playerStats = createEmptyPlayerStats(),
+  lang,
+}) => {
   const copy = t[lang];
+  const [activeTab, setActiveTab] = useState<ModalTab>('quests');
+
   const safeBlocks = Number.isFinite(blocksPlaced) ? Math.max(0, Math.floor(blocksPlaced)) : 0;
   const activeQuestIndex = QUEST_LINE.findIndex((quest) => safeBlocks < quest.goal);
   const isAllCompleted = activeQuestIndex === -1;
@@ -77,70 +88,132 @@ const Quests: React.FC<QuestsProps> = ({ onClose, blocksPlaced, lang }) => {
     <Modal
       title={
         <>
-          <Target size={22} aria-hidden="true" />
-          <span>{copy.questsTitle}</span>
+          {activeTab === 'quests' ? (
+            <Target size={22} aria-hidden="true" />
+          ) : (
+            <BarChart3 size={22} aria-hidden="true" />
+          )}
+          <span>{activeTab === 'quests' ? copy.questsTitle : copy.tabStats}</span>
         </>
       }
       closeLabel={copy.closeLabel}
       onClose={onClose}
     >
-      <section className="quests-section" aria-label={copy.questsNext}>
-        <h3 className="quests-section-title">{copy.questsNext}</h3>
-        <div className={`quest-card ${isAllCompleted ? 'is-claimed' : ''}`}>
-          <div className="quest-info">
-            <div className="quest-title">
-              <span>{copy[currentQuest.titleKey]}</span>
-              {isAllCompleted ? <CheckCircle2 size={18} aria-hidden="true" /> : null}
-            </div>
-            <p className="quest-desc">{copy[currentQuest.descKey]}</p>
-          </div>
+      <div className="modal-tabs" role="tablist" aria-label={copy.questsTitle}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'quests'}
+          className={`modal-tab ${activeTab === 'quests' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('quests')}
+        >
+          <Target size={16} aria-hidden="true" />
+          <span>{copy.tabQuests}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'stats'}
+          className={`modal-tab ${activeTab === 'stats' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('stats')}
+        >
+          <BarChart3 size={16} aria-hidden="true" />
+          <span>{copy.tabStats}</span>
+        </button>
+      </div>
 
-          <div
-            className="quest-progress-bar"
-            role="progressbar"
-            aria-valuenow={Math.min(safeBlocks, currentQuest.goal)}
-            aria-valuemin={0}
-            aria-valuemax={currentQuest.goal}
-          >
-            <span className="quest-progress-fill" style={{ width: `${activePercent}%` }} />
-          </div>
-
-          <span className="modal-note">
-            {safeBlocks.toLocaleString()} / {currentQuest.goal.toLocaleString()} {copy.questsBlock}
-          </span>
-        </div>
-      </section>
-
-      <section className="quests-section" aria-label={copy.questsRewards}>
-        <h3 className="quests-section-title">{copy.questsRewards}</h3>
-        {QUEST_LINE.map((quest) => {
-          const isUnlocked = safeBlocks >= quest.goal;
-          return (
-            <div key={quest.id} className={`quest-card ${isUnlocked ? 'is-claimed' : ''}`}>
+      {activeTab === 'quests' ? (
+        <div role="tabpanel" className="quests-section">
+          <section className="quests-section" aria-label={copy.questsNext}>
+            <h3 className="quests-section-title">{copy.questsNext}</h3>
+            <div className={`quest-card ${isAllCompleted ? 'is-claimed' : ''}`}>
               <div className="quest-info">
                 <div className="quest-title">
-                  <span>{copy[quest.rewardKey]}</span>
-                  {isUnlocked ? (
-                    <Unlock size={16} aria-hidden="true" />
-                  ) : (
-                    <Lock size={16} aria-hidden="true" />
-                  )}
+                  <span>{copy[currentQuest.titleKey]}</span>
+                  {isAllCompleted ? <CheckCircle2 size={18} aria-hidden="true" /> : null}
                 </div>
-                <p className="quest-desc">{copy[quest.descKey]}</p>
+                <p className="quest-desc">{copy[currentQuest.descKey]}</p>
               </div>
 
-              <span className="quest-reward-tag">
-                {renderRewardIcon(quest.rewardType, isUnlocked)}
-                <span>
-                  {isUnlocked
-                    ? copy.questsUnlocked
-                    : `${quest.goal.toLocaleString()} ${copy.questsBlock}`}
-                </span>
+              <div
+                className="quest-progress-bar"
+                role="progressbar"
+                aria-valuenow={Math.min(safeBlocks, currentQuest.goal)}
+                aria-valuemin={0}
+                aria-valuemax={currentQuest.goal}
+              >
+                <span className="quest-progress-fill" style={{ width: `${activePercent}%` }} />
+              </div>
+
+              <span className="modal-note">
+                {safeBlocks.toLocaleString()} / {currentQuest.goal.toLocaleString()} {copy.questsBlock}
               </span>
             </div>
-          );
-        })}
-      </section>
+          </section>
+
+          <section className="quests-section" aria-label={copy.questsRewards}>
+            <h3 className="quests-section-title">{copy.questsRewards}</h3>
+            {QUEST_LINE.map((quest) => {
+              const isUnlocked = safeBlocks >= quest.goal;
+              return (
+                <div key={quest.id} className={`quest-card ${isUnlocked ? 'is-claimed' : ''}`}>
+                  <div className="quest-info">
+                    <div className="quest-title">
+                      <span>{copy[quest.rewardKey]}</span>
+                      {isUnlocked ? (
+                        <Unlock size={16} aria-hidden="true" />
+                      ) : (
+                        <Lock size={16} aria-hidden="true" />
+                      )}
+                    </div>
+                    <p className="quest-desc">{copy[quest.descKey]}</p>
+                  </div>
+
+                  <span className="quest-reward-tag">
+                    {renderRewardIcon(quest.rewardType, isUnlocked)}
+                    <span>
+                      {isUnlocked
+                        ? copy.questsUnlocked
+                        : `${quest.goal.toLocaleString()} ${copy.questsBlock}`}
+                    </span>
+                  </span>
+                </div>
+              );
+            })}
+          </section>
+        </div>
+      ) : (
+        <div role="tabpanel" className="quests-section">
+          <div className="stats-grid">
+            <div className="stat-tile">
+              <span className="stat-tile-value">{playerStats.gamesPlayed.toLocaleString()}</span>
+              <span className="stat-tile-label">{copy.statsGamesPlayed}</span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-tile-value">
+                {playerStats.totalLinesCleared.toLocaleString()}
+              </span>
+              <span className="stat-tile-label">{copy.statsLinesCleared}</span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-tile-value">x{playerStats.bestCombo}</span>
+              <span className="stat-tile-label">{copy.statsBestCombo}</span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-tile-value">{playerStats.allClears.toLocaleString()}</span>
+              <span className="stat-tile-label">{copy.statsAllClears}</span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-tile-value">{playerStats.totalScore.toLocaleString()}</span>
+              <span className="stat-tile-label">{copy.statsTotalScore}</span>
+            </div>
+          </div>
+
+          {playerStats.gamesPlayed === 0 ? (
+            <p className="modal-note">{copy.statsEmpty}</p>
+          ) : null}
+        </div>
+      )}
     </Modal>
   );
 };
