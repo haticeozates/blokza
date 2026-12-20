@@ -8,11 +8,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Flame,
   Home,
   Lightbulb,
   Mail,
   Play,
+  Puzzle,
+  RotateCcw,
   RotateCw,
   Settings,
   Star,
@@ -33,19 +36,31 @@ import { ReviveModal } from './components/ReviveModal';
 import { SettingsModal } from './components/SettingsModal';
 import { DragGhost, ShapeTray } from './components/ShapeTray';
 import { TutorialModal } from './components/TutorialModal';
+import { useAnimatedNumber } from './hooks/useAnimatedNumber';
 import { useBoardDrag } from './hooks/useBoardDrag';
 import { useCloudAuth } from './hooks/useCloudAuth';
 import { useFloatingTexts, useGameplayLoop } from './hooks/useGameplayLoop';
 import { useGameTimers } from './hooks/useGameTimers';
 import { useMidnightRefresh } from './hooks/useMidnightRefresh';
 import { usePlayerProgress } from './hooks/usePlayerProgress';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { t } from './utils/i18n';
+import { MINI_PUZZLES } from './utils/miniPuzzles';
 import { sounds } from './utils/sounds';
 
 const Leaderboard = React.lazy(() => import('./components/Leaderboard'));
 const Quests = React.lazy(() => import('./components/Quests'));
+const MiniPuzzlesModal = React.lazy(() => import('./components/MiniPuzzlesModal'));
 
-type ActiveModal = 'leaderboard' | 'quests' | 'settings' | 'contact' | 'exit' | 'name' | null;
+type ActiveModal =
+  | 'leaderboard'
+  | 'quests'
+  | 'puzzles'
+  | 'settings'
+  | 'contact'
+  | 'exit'
+  | 'name'
+  | null;
 
 /**
  * Top-level Blokza shell switching cleanly between `MainMenu` and the interactive
@@ -70,6 +85,8 @@ function App() {
     onAnnounce: announce,
   });
 
+  const pwaInstall = usePwaInstall();
+
   const cloudAuth = useCloudAuth({
     lang: progress.lang,
     playerName: progress.playerName,
@@ -90,9 +107,12 @@ function App() {
     isPaused: activeModal !== null,
   });
 
+  const isPuzzleResolved = game.puzzleStatus === 'won' || game.puzzleStatus === 'lost';
+  const animatedScore = useAnimatedNumber(game.score);
+
   const boardDrag = useBoardDrag({
     gameState: game.gameState,
-    disabled: game.gameOver || activeModal !== null || game.showTutorialIntro,
+    disabled: game.gameOver || isPuzzleResolved || activeModal !== null || game.showTutorialIntro,
     shapes: game.shapes,
     gridRef,
     timers,
@@ -103,7 +123,14 @@ function App() {
   const copy = t[progress.lang];
 
   useEffect(() => {
-    if (game.gameState !== 'playing' || game.gameOver || activeModal !== null) return;
+    if (
+      game.gameState !== 'playing' ||
+      game.gameMode === 'puzzle' ||
+      game.gameOver ||
+      activeModal !== null
+    ) {
+      return;
+    }
     const handleUndoShortcut = (event: KeyboardEvent) => {
       if (event.repeat) return;
       const key = event.key.toLowerCase();
@@ -178,6 +205,13 @@ function App() {
           onChangeVolume={progress.setVolume}
           isHapticsEnabled={progress.isHapticsEnabled}
           onToggleHaptics={() => progress.setIsHapticsEnabled((prev) => !prev)}
+          blockStyle={progress.blockStyle}
+          onChangeBlockStyle={progress.setBlockStyle}
+          symbolMode={progress.symbolMode}
+          onToggleSymbolMode={() => progress.setSymbolMode((prev) => !prev)}
+          canInstallPwa={pwaInstall.canInstall}
+          isPwaInstalled={pwaInstall.isInstalled}
+          onInstallPwa={() => void pwaInstall.promptInstall()}
           user={cloudAuth.user}
           isAuthBusy={cloudAuth.isAuthBusy}
           authStatusMessage={cloudAuth.statusMessage}
@@ -237,6 +271,9 @@ function App() {
           dailyBestScore={progress.dailyBestScore}
           blitzBestScore={progress.blitzBestScore}
           hasSavedGame={progress.savedGame !== null}
+          isOffline={pwaInstall.isOffline}
+          completedPuzzlesCount={progress.completedPuzzleIds.length}
+          totalPuzzlesCount={MINI_PUZZLES.length}
           user={cloudAuth.user}
           isAuthBusy={cloudAuth.isAuthBusy}
           authStatusMessage={cloudAuth.statusMessage}
@@ -256,6 +293,7 @@ function App() {
           onResumeGame={game.resumeSavedGame}
           onStartDailyChallenge={game.startDailyChallenge}
           onStartBlitzMode={game.startBlitzMode}
+          onOpenMiniPuzzles={() => setActiveModal('puzzles')}
           onStartTutorial={game.startTutorial}
           onOpenNameModal={() => setActiveModal('name')}
           onOpenLeaderboard={() => setActiveModal('leaderboard')}
@@ -266,19 +304,31 @@ function App() {
           onSignOut={() => void cloudAuth.signOut()}
         />
 
-        {activeModal === 'leaderboard' || activeModal === 'quests' ? (
+        {activeModal === 'leaderboard' || activeModal === 'quests' || activeModal === 'puzzles' ? (
           <ErrorBoundary lang={progress.lang} onReset={() => setActiveModal(null)}>
             <React.Suspense
               fallback={<div className="modal-overlay"><div className="modal-loading" role="status">{copy.loading}</div></div>}
             >
               {activeModal === 'leaderboard' ? (
                 <Leaderboard onClose={() => setActiveModal(null)} lang={progress.lang} />
+              ) : activeModal === 'puzzles' ? (
+                <MiniPuzzlesModal
+                  lang={progress.lang}
+                  completedPuzzleIds={progress.completedPuzzleIds}
+                  onSelectPuzzle={(id) => {
+                    setActiveModal(null);
+                    game.startMiniPuzzle(id);
+                  }}
+                  onClose={() => setActiveModal(null)}
+                />
               ) : (
                 <Quests
                   onClose={() => setActiveModal(null)}
                   blocksPlaced={progress.blocksPlaced}
                   playerStats={progress.playerStats}
                   achievements={progress.achievements}
+                  dailyHistory={progress.dailyHistory}
+                  streakFreezeReady={progress.streakFreezeReady}
                   lang={progress.lang}
                 />
               )}
@@ -320,22 +370,45 @@ function App() {
           </div>
         </div>
 
-        <div className="header">
-          <div className="score-box">
-            <span className="score-label">{copy.score}</span>
-            <span className="score-value">{game.score.toLocaleString()}</span>
-          </div>
-          <div className="score-box">
-            <span className="score-label">
-              {game.gameMode === 'daily'
-                ? copy.dailyBestLabel
-                : game.gameMode === 'blitz'
-                  ? copy.blitzBestLabel
-                  : copy.highScore}
+        {game.gameMode === 'puzzle' && game.activePuzzle ? (
+          <div className="puzzle-hud-pill" role="status">
+            <div className="puzzle-hud-info">
+              <span className="puzzle-hud-title">
+                <Puzzle size={15} aria-hidden="true" />
+                <span>
+                  #{game.activePuzzle.id} {game.activePuzzle.title[progress.lang]}
+                </span>
+              </span>
+              <span className="puzzle-hud-goal">
+                {game.activePuzzle.goalType === 'all_clear'
+                  ? copy.puzzleGoalAllClear
+                  : game.activePuzzle.goalType === 'combo'
+                    ? copy.puzzleGoalCombo.replace('{n}', String(game.activePuzzle.goalTarget))
+                    : `${copy.puzzleGoalLines.replace('{n}', String(game.activePuzzle.goalTarget))} (${game.puzzleLinesCleared}/${game.activePuzzle.goalTarget})`}
+              </span>
+            </div>
+            <span className="puzzle-hud-moves">
+              {game.puzzleMovesLeft} {copy.puzzleMovesLeft}
             </span>
-            <span className="score-value">{game.activeBestDisplay.toLocaleString()}</span>
           </div>
-        </div>
+        ) : (
+          <div className="header">
+            <div className="score-box">
+              <span className="score-label">{copy.score}</span>
+              <span className="score-value">{animatedScore.toLocaleString()}</span>
+            </div>
+            <div className="score-box">
+              <span className="score-label">
+                {game.gameMode === 'daily'
+                  ? copy.dailyBestLabel
+                  : game.gameMode === 'blitz'
+                    ? copy.blitzBestLabel
+                    : copy.highScore}
+              </span>
+              <span className="score-value">{game.activeBestDisplay.toLocaleString()}</span>
+            </div>
+          </div>
+        )}
 
         {game.gameState === 'playing' && game.gameMode === 'blitz' ? (
           <div
@@ -356,7 +429,7 @@ function App() {
           </div>
         ) : null}
 
-        {game.gameState === 'playing' && game.recordGoal > 0 ? (
+        {game.gameState === 'playing' && game.gameMode !== 'puzzle' && game.recordGoal > 0 ? (
           <div className="record-progress-wrap">
             <div className="record-progress-header">
               <span>{game.recordPassed ? copy.recordBrokenLabel : copy.recordProgressLabel}</span>
@@ -394,6 +467,8 @@ function App() {
           newlyPlacedCells={game.newlyPlacedCells}
           hintCells={game.hintState?.cells}
           floatingTexts={floatingTexts}
+          celebrationBanner={game.celebrationBanner}
+          symbolMode={progress.symbolMode}
           isTutorial={game.gameState === 'tutorial'}
           tutorialStep={game.tutorialStep}
           onCellSelect={boardDrag.handleCellSelect}
@@ -405,64 +480,132 @@ function App() {
           draggingIndex={boardDrag.draggingShape?.index ?? null}
           selectedIndex={boardDrag.selectedPieceIndex}
           hintPieceIndex={game.hintState?.pieceIndex ?? null}
-          disabled={game.gameOver}
+          symbolMode={progress.symbolMode}
+          disabled={game.gameOver || isPuzzleResolved}
           tutorialTooltip={game.tutorialTooltip}
           onPointerDownShape={boardDrag.handlePointerDownShape}
           onToggleKeyboardSelect={boardDrag.handleToggleKeyboardPiece}
         />
 
-        <div className="powerup-row">
-          <button
-            type="button"
-            className="powerup-btn"
-            aria-label={progress.rotateUses > 0 ? `${copy.rotatePiecesAria} (${progress.rotateUses} ${copy.usesUnit})` : copy.earnRotateAria}
-            disabled={boardDrag.draggingShape !== null || game.gameOver}
-            onClick={game.useRotatePowerup}
-          >
-            <RotateCw size={22} aria-hidden="true" />
-            <span className="powerup-badge" aria-hidden="true">{progress.rotateUses > 0 ? progress.rotateUses : <Star size={12} />}</span>
-          </button>
+        {game.gameMode !== 'puzzle' ? (
+          <div className="powerup-row">
+            <button
+              type="button"
+              className="powerup-btn"
+              aria-label={progress.rotateUses > 0 ? `${copy.rotatePiecesAria} (${progress.rotateUses} ${copy.usesUnit})` : copy.earnRotateAria}
+              disabled={boardDrag.draggingShape !== null || game.gameOver}
+              onClick={game.useRotatePowerup}
+            >
+              <RotateCw size={22} aria-hidden="true" />
+              <span className="powerup-badge" aria-hidden="true">{progress.rotateUses > 0 ? progress.rotateUses : <Star size={12} />}</span>
+            </button>
 
-          <button
-            type="button"
-            className="powerup-btn"
-            aria-label={progress.trashUses > 0 ? `${copy.replacePiecesAria} (${progress.trashUses} ${copy.usesUnit})` : copy.earnReplaceAria}
-            disabled={boardDrag.draggingShape !== null || game.gameOver}
-            onClick={game.useTrashPowerup}
-          >
-            <Trash2 size={22} aria-hidden="true" />
-            <span className="powerup-badge" aria-hidden="true">{progress.trashUses > 0 ? progress.trashUses : <Star size={12} />}</span>
-          </button>
+            <button
+              type="button"
+              className="powerup-btn"
+              aria-label={progress.trashUses > 0 ? `${copy.replacePiecesAria} (${progress.trashUses} ${copy.usesUnit})` : copy.earnReplaceAria}
+              disabled={boardDrag.draggingShape !== null || game.gameOver}
+              onClick={game.useTrashPowerup}
+            >
+              <Trash2 size={22} aria-hidden="true" />
+              <span className="powerup-badge" aria-hidden="true">{progress.trashUses > 0 ? progress.trashUses : <Star size={12} />}</span>
+            </button>
 
-          {game.gameState === 'playing' ? (
-            <>
-              <button
-                type="button"
-                className="powerup-btn powerup-undo-btn"
-                aria-label={`${copy.undoLabel} (${game.undosLeft} ${copy.usesUnit})`}
-                disabled={boardDrag.draggingShape !== null || !game.canUndo}
-                onClick={() => game.useUndoMove(boardDrag.draggingShape !== null)}
-              >
-                <Undo2 size={22} aria-hidden="true" />
-                <span className="powerup-badge" aria-hidden="true">{game.undosLeft}</span>
-              </button>
+            {game.gameState === 'playing' ? (
+              <>
+                <button
+                  type="button"
+                  className="powerup-btn powerup-undo-btn"
+                  aria-label={`${copy.undoLabel} (${game.undosLeft} ${copy.usesUnit})`}
+                  disabled={boardDrag.draggingShape !== null || !game.canUndo}
+                  onClick={() => game.useUndoMove(boardDrag.draggingShape !== null)}
+                >
+                  <Undo2 size={22} aria-hidden="true" />
+                  <span className="powerup-badge" aria-hidden="true">{game.undosLeft}</span>
+                </button>
 
-              <button
-                type="button"
-                className="powerup-btn powerup-hint-btn"
-                aria-label={`${copy.hintLabel} (${game.hintsLeft} ${copy.usesUnit})`}
-                disabled={boardDrag.draggingShape !== null || game.gameOver || game.hintsLeft <= 0}
-                onClick={() => game.useSmartHint(boardDrag.draggingShape !== null)}
-              >
-                <Lightbulb size={22} aria-hidden="true" />
-                <span className="powerup-badge" aria-hidden="true">{game.hintsLeft}</span>
-              </button>
-            </>
-          ) : null}
-        </div>
+                <button
+                  type="button"
+                  className="powerup-btn powerup-hint-btn"
+                  aria-label={`${copy.hintLabel} (${game.hintsLeft} ${copy.usesUnit})`}
+                  disabled={boardDrag.draggingShape !== null || game.gameOver || game.hintsLeft <= 0}
+                  onClick={() => game.useSmartHint(boardDrag.draggingShape !== null)}
+                >
+                  <Lightbulb size={22} aria-hidden="true" />
+                  <span className="powerup-badge" aria-hidden="true">{game.hintsLeft}</span>
+                </button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
-      {boardDrag.draggingShape ? <DragGhost drag={boardDrag.draggingShape} ghostRef={boardDrag.dragGhostRef} /> : null}
+      {boardDrag.draggingShape ? (
+        <DragGhost
+          drag={boardDrag.draggingShape}
+          ghostRef={boardDrag.dragGhostRef}
+          symbolMode={progress.symbolMode}
+        />
+      ) : null}
+
+      {game.gameMode === 'puzzle' && game.activePuzzle && isPuzzleResolved ? (
+        <Modal
+          title={
+            game.puzzleStatus === 'won' ? (
+              <>
+                <Trophy size={22} aria-hidden="true" />
+                <span>{copy.puzzleWonTitle}</span>
+              </>
+            ) : (
+              <>
+                <Puzzle size={22} aria-hidden="true" />
+                <span>{copy.puzzleLostTitle}</span>
+              </>
+            )
+          }
+          subtitle={game.puzzleStatus === 'won' ? copy.puzzleWonDesc : copy.puzzleLostDesc}
+          closeLabel={copy.closeLabel}
+          dismissible={false}
+          actions={
+            <>
+              {game.puzzleStatus === 'won' && game.activePuzzle.id < MINI_PUZZLES.length ? (
+                <button type="button" className="btn-primary" onClick={game.nextMiniPuzzle}>
+                  <span>{copy.puzzleNextBtn}</span>
+                  <ArrowRight size={18} aria-hidden="true" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={game.puzzleStatus === 'lost' ? 'btn-primary' : 'btn-secondary'}
+                onClick={game.retryMiniPuzzle}
+              >
+                <RotateCcw size={17} aria-hidden="true" />
+                <span>{copy.retry}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  game.returnToMenu();
+                  setActiveModal('puzzles');
+                }}
+              >
+                <Puzzle size={17} aria-hidden="true" />
+                <span>{copy.puzzleListBtn}</span>
+              </button>
+              <button type="button" className="btn-ghost" onClick={handleReturnToMenu}>
+                <Home size={17} aria-hidden="true" />
+                <span>{copy.returnLabel}</span>
+              </button>
+            </>
+          }
+        >
+          <p className="modal-note">
+            #{game.activePuzzle.id} {game.activePuzzle.title[progress.lang]} ·{' '}
+            {copy.miniPuzzlesSolved}: {progress.completedPuzzleIds.length} / {MINI_PUZZLES.length}
+          </p>
+        </Modal>
+      ) : null}
 
       {game.gameOver && !game.isPreparingBonus ? (
         <GameOverModal

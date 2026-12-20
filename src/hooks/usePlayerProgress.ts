@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { readDailyBestScore, saveDailyBestScore } from '../utils/dailyChallenge';
+import {
+  readDailyBestScore,
+  readDailyHistory,
+  saveDailyBestScore,
+} from '../utils/dailyChallenge';
 import {
   evaluateAchievements,
   syncUnlockedAchievements,
@@ -10,9 +14,15 @@ import {
   getDailyQuestProgress,
   type DailyQuestStats,
 } from '../utils/dailyQuest';
-import { readDailyStreak, recordDailyPlay, type DailyStreakState } from '../utils/dailyStreak';
+import {
+  isStreakFreezeReady,
+  readDailyStreak,
+  recordDailyPlay,
+  type DailyStreakState,
+} from '../utils/dailyStreak';
 import type { CloudUserProgress } from '../utils/firebase';
 import { t, type Language } from '../utils/i18n';
+import { markPuzzleCompleted, readCompletedPuzzleIds } from '../utils/miniPuzzles';
 import { shouldShowTutorialNudge } from '../utils/onboarding';
 import { getOrCreatePlayerName, PLAYER_NAME_STORAGE_KEY } from '../utils/playerIdentity';
 import {
@@ -31,6 +41,13 @@ import {
 import { sounds } from '../utils/sounds';
 import { safeStorage } from '../utils/storage';
 import { getInitialTheme, type Theme } from '../utils/theme';
+import {
+  readBlockStyle,
+  readSymbolMode,
+  saveBlockStyle,
+  saveSymbolMode,
+  type BlockStyle,
+} from '../utils/visualPrefs';
 import {
   deserializeWeeklyStats,
   getWeeklyChallenge,
@@ -90,6 +107,11 @@ export function usePlayerProgress({
   const [isHapticsEnabled, setIsHapticsEnabled] = useState(
     () => safeStorage.getItem('bb_haptics') !== 'false',
   );
+  const [blockStyle, setBlockStyle] = useState<BlockStyle>(() => readBlockStyle(safeStorage));
+  const [symbolMode, setSymbolMode] = useState<boolean>(() => readSymbolMode(safeStorage));
+  const [completedPuzzleIds, setCompletedPuzzleIds] = useState<number[]>(() =>
+    readCompletedPuzzleIds(safeStorage),
+  );
   const [tutorialSeen, setTutorialSeen] = useState(
     () => safeStorage.getItem('bb_tutorial_seen') === 'true',
   );
@@ -140,6 +162,24 @@ export function usePlayerProgress({
     [weeklyChallenge, weeklyStats],
   );
   const showFirstRunNudge = shouldShowTutorialNudge({ tutorialSeen, gamesStarted });
+
+  const dailyHistory = useMemo(
+    () =>
+      readDailyHistory(todayKey, 7, safeStorage, dailyStreak.recentDates ?? []).map((entry) =>
+        entry.isToday
+          ? {
+              ...entry,
+              score: Math.max(entry.score, dailyBestScore),
+              played: entry.played || dailyBestScore > 0,
+            }
+          : entry,
+      ),
+    [todayKey, dailyBestScore, dailyStreak.recentDates],
+  );
+  const streakFreezeReady = useMemo(
+    () => isStreakFreezeReady(dailyStreak, todayKey),
+    [dailyStreak, todayKey],
+  );
 
   const achievementInput = useMemo(
     () => ({
@@ -222,6 +262,16 @@ export function usePlayerProgress({
   }, [theme]);
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-block-style', blockStyle);
+    saveBlockStyle(blockStyle, safeStorage);
+  }, [blockStyle]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-symbol-mode', String(symbolMode));
+    saveSymbolMode(symbolMode, safeStorage);
+  }, [symbolMode]);
+
+  useEffect(() => {
     sounds.enabled = isSoundEnabled;
     sounds.musicEnabled = isMusicEnabled;
     safeStorage.setItem('bb_sound', String(isSoundEnabled));
@@ -273,16 +323,29 @@ export function usePlayerProgress({
   const recordGameDay = useCallback(() => {
     const result = recordDailyPlay(todayKey, safeStorage);
     setDailyStreak(result.state);
+    if (result.freezeSavedStreak) {
+      const freezeToast = t[lang].streakFreezeSavedToast;
+      onToast(freezeToast);
+      onAnnounce(freezeToast);
+    }
     if (result.bonusAwarded) {
       setRotateUses((prev) => prev + 1);
       setTrashUses((prev) => prev + 1);
-      const toast = t[lang].dailyWelcomeBonus;
-      onToast(toast);
-      onAnnounce(toast);
+      if (!result.freezeSavedStreak) {
+        const toast = t[lang].dailyWelcomeBonus;
+        onToast(toast);
+        onAnnounce(toast);
+      }
       sounds.playCombo(2);
     }
     return result;
   }, [lang, onAnnounce, onToast, todayKey]);
+
+  const markPuzzleDone = useCallback((id: number) => {
+    const next = markPuzzleCompleted(id, safeStorage);
+    setCompletedPuzzleIds(next);
+    return next;
+  }, []);
 
   const recordDailyScore = useCallback(
     (candidateScore: number) => {
@@ -443,7 +506,15 @@ export function usePlayerProgress({
     setVolume,
     isHapticsEnabled,
     setIsHapticsEnabled,
+    blockStyle,
+    setBlockStyle,
+    symbolMode,
+    setSymbolMode,
+    completedPuzzleIds,
+    markPuzzleDone,
     dailyStreak,
+    dailyHistory,
+    streakFreezeReady,
     dailyBestScore,
     blitzBestScore,
     achievements,

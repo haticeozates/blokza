@@ -80,4 +80,45 @@ describe('SettingsModal', () => {
       expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument();
     });
   });
+
+  it('controls Block Style, Symbol Mode, and conditional PWA Install button', () => {
+    const onChangeBlockStyle = vi.fn();
+    const onToggleSymbolMode = vi.fn();
+    const onInstallPwa = vi.fn();
+    const { rerender } = render(
+      <SettingsModal
+        {...buildProps({
+          lang: 'en',
+          blockStyle: 'classic',
+          onChangeBlockStyle,
+          symbolMode: false,
+          onToggleSymbolMode,
+          canInstallPwa: true,
+          isPwaInstalled: false,
+          onInstallPwa,
+        })}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Crystal' }));
+    expect(onChangeBlockStyle).toHaveBeenCalledWith('crystal');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Symbol Mode' }));
+    expect(onToggleSymbolMode).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Install App' }));
+    expect(onInstallPwa).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <SettingsModal
+        {...buildProps({
+          lang: 'en',
+          canInstallPwa: false,
+          isPwaInstalled: true,
+          onInstallPwa,
+        })}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Install App' })).not.toBeInTheDocument();
+  });
 });

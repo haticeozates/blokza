@@ -4,11 +4,14 @@ import {
   ChevronRight,
   DoorClosed,
   DoorOpen,
+  Download,
   ExternalLink,
+  Gem,
   Globe,
   Music,
   Palette,
   Settings,
+  Shapes,
   ShieldCheck,
   Trash2,
   Vibrate,
@@ -20,6 +23,7 @@ import type { AuthStatusTone } from '../hooks/useCloudAuth';
 import type { AuthUserSummary } from '../utils/firebase';
 import { t, type Language } from '../utils/i18n';
 import { getAvailableThemes, getThemeLabel, type Theme } from '../utils/theme';
+import type { BlockStyle } from '../utils/visualPrefs';
 import { Modal } from './Modal';
 
 /** Props accepted by `SettingsModal`. */
@@ -50,6 +54,20 @@ export interface SettingsModalProps {
   isHapticsEnabled: boolean;
   /** Toggles vibration haptics. */
   onToggleHaptics: () => void;
+  /** Active visual block surface style (`'classic'` or `'crystal'`). */
+  blockStyle?: BlockStyle;
+  /** Updates the visual block surface style. */
+  onChangeBlockStyle?: (style: BlockStyle) => void;
+  /** Whether colorblind-friendly symbol overlays are enabled. */
+  symbolMode?: boolean;
+  /** Toggles colorblind-friendly symbol overlays. */
+  onToggleSymbolMode?: () => void;
+  /** Whether a PWA install prompt is currently available. */
+  canInstallPwa?: boolean;
+  /** Whether the app is already running as an installed PWA. */
+  isPwaInstalled?: boolean;
+  /** Triggers the browser's native PWA install prompt. */
+  onInstallPwa?: () => void;
   /** Currently signed-in Firebase user, or `null` for guests. */
   user: AuthUserSummary | null;
   /** Whether an auth or deletion action is running. */
@@ -87,6 +105,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeVolume,
   isHapticsEnabled,
   onToggleHaptics,
+  blockStyle = 'classic',
+  onChangeBlockStyle,
+  symbolMode = false,
+  onToggleSymbolMode,
+  canInstallPwa = false,
+  isPwaInstalled = false,
+  onInstallPwa,
   user,
   isAuthBusy,
   authStatusMessage,
@@ -170,6 +195,62 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Block style toggle */}
+        {onChangeBlockStyle ? (
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-row-title">
+                <Gem size={18} aria-hidden="true" />
+                <span>{copy.blockStyle}</span>
+              </span>
+            </div>
+            <div className="settings-row-control">
+              <button
+                type="button"
+                className={`toggle-btn ${blockStyle === 'classic' ? 'is-active' : ''}`}
+                aria-pressed={blockStyle === 'classic'}
+                onClick={() => onChangeBlockStyle('classic')}
+              >
+                {copy.blockStyleClassic}
+              </button>
+              <button
+                type="button"
+                className={`toggle-btn ${blockStyle === 'crystal' ? 'is-active' : ''}`}
+                aria-pressed={blockStyle === 'crystal'}
+                onClick={() => onChangeBlockStyle('crystal')}
+              >
+                {copy.blockStyleCrystal}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Symbol mode (colorblind accessibility) */}
+        {onToggleSymbolMode ? (
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-row-title">
+                <Shapes size={18} aria-hidden="true" />
+                <span>{copy.symbolMode}</span>
+              </span>
+              <span className="settings-row-desc">
+                {symbolMode ? copy.symbolModeOn : copy.symbolModeOff}
+              </span>
+            </div>
+            <div className="settings-row-control">
+              <button
+                type="button"
+                className={`toggle-btn ${symbolMode ? 'is-active' : ''}`}
+                aria-label={copy.symbolMode}
+                aria-pressed={symbolMode}
+                onClick={onToggleSymbolMode}
+              >
+                <Shapes size={18} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {/* Language toggle */}
         <div className="settings-row">
@@ -391,6 +472,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {copy.deleteAccount}
                 </button>
               )}
+            </div>
+          </div>
+        ) : null}
+
+        {/* PWA Install button (visible only when installable and not already installed) */}
+        {canInstallPwa && !isPwaInstalled && onInstallPwa ? (
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-row-title">
+                <Download size={18} aria-hidden="true" />
+                <span>{copy.installApp}</span>
+              </span>
+              <span className="settings-row-desc">{copy.installAppDesc}</span>
+            </div>
+            <div className="settings-row-control">
+              <button type="button" className="action-pill-btn" onClick={onInstallPwa}>
+                <Download size={15} aria-hidden="true" />
+                <span>{copy.installApp}</span>
+              </button>
             </div>
           </div>
         ) : null}

@@ -21,6 +21,11 @@ import {
 } from '../utils/gameLogic';
 import { t } from '../utils/i18n';
 import { saveLocalLeaderboardEntry } from '../utils/localLeaderboard';
+import {
+  cloneMiniPuzzleGrid,
+  getMiniPuzzleById,
+  type MiniPuzzle,
+} from '../utils/miniPuzzles';
 import { getOrCreatePlayerName } from '../utils/playerIdentity';
 import { applyReviveClear, getReviveClearCells } from '../utils/revive';
 import type { GameMode } from '../utils/savedGame';
@@ -30,8 +35,14 @@ import { safeStorage } from '../utils/storage';
 import type { GameTimersApi } from './useGameTimers';
 import type { usePlayerProgress } from './usePlayerProgress';
 
-/** Playable modes supported by `useGameplayLoop` (Blitz runs are never auto-saved). */
-export type PlayMode = GameMode | 'blitz';
+/** Playable modes supported by `useGameplayLoop` (Blitz & Puzzle runs never overwrite saved games). */
+export type PlayMode = GameMode | 'blitz' | 'puzzle';
+
+/** Visual multi-line / All-Clear celebration banner categories. */
+export type CelebrationBannerType = 'double' | 'triple' | 'mega' | 'allclear';
+
+/** Resolution status of an active Mini Puzzle run. */
+export type PuzzleStatus = 'playing' | 'won' | 'lost' | null;
 
 /** Single-step undo snapshot captured immediately prior to a valid piece placement. */
 interface UndoSnapshot {
@@ -174,7 +185,14 @@ export function useGameplayLoop({
   const [clearingCells, setClearingCells] = useState<Map<string, string | null>>(() => new Map());
   const [newlyPlacedCells, setNewlyPlacedCells] = useState<Set<string>>(() => new Set());
   const [hintState, setHintState] = useState<HintHighlight | null>(null);
+  const [celebrationBanner, setCelebrationBanner] = useState<CelebrationBannerType | null>(null);
   const [isShaking, setIsShaking] = useState(false);
+
+  const [activePuzzle, setActivePuzzle] = useState<MiniPuzzle | null>(null);
+  const [puzzleQueue, setPuzzleQueue] = useState<Shape[]>([]);
+  const [puzzleMovesLeft, setPuzzleMovesLeft] = useState(0);
+  const [puzzleStatus, setPuzzleStatus] = useState<PuzzleStatus>(null);
+  const [puzzleLinesCleared, setPuzzleLinesCleared] = useState(0);
 
   const [hasRevived, setHasRevived] = useState(false);
   const [bonusPowerupTarget, setBonusPowerupTarget] = useState<'rotate' | 'trash' | null>(null);
@@ -238,7 +256,7 @@ export function useGameplayLoop({
     timers.scheduleTimeout(() => {
       setGrid((prev) => {
         const cleared = applyReviveClear(prev, cellsToClear);
-        if (gameMode !== 'blitz') {
+        if (gameMode === 'classic' || gameMode === 'daily') {
           progress.persistActiveGame({
             mode: gameMode,
             ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
@@ -286,7 +304,7 @@ export function useGameplayLoop({
       if (reasonToast) {
         addFloatingText(reasonToast);
       }
-      if (gameMode !== 'blitz') {
+      if (gameMode === 'classic' || gameMode === 'daily') {
         progress.discardActiveGame();
       }
       progress.recordCompletedRun(finalScore);
@@ -364,14 +382,18 @@ export function useGameplayLoop({
 
   const attemptPlaceShape = useCallback(
     (shapeIndex: number, shape: Shape, boardRow: number, boardCol: number): boolean => {
+      if (gameMode === 'puzzle' && puzzleStatus !== 'playing') {
+        return false;
+      }
       if (gameState === 'tutorial' && !isTutorialDropValid(tutorialStep, boardRow, boardCol)) {
         return false;
       }
       if (!canPlaceShape(grid, shape, boardRow, boardCol)) return false;
 
+      const isPuzzleRun = gameState === 'playing' && gameMode === 'puzzle' && activePuzzle !== null;
       setHintState(null);
 
-      if (gameState === 'playing') {
+      if (gameState === 'playing' && !isPuzzleRun) {
         setUndoSnapshot({
           grid: grid.map((row) => [...row]),
           shapes: shapes.map((item) =>
@@ -387,7 +409,7 @@ export function useGameplayLoop({
       if (progress.isHapticsEnabled && typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate(30);
       }
-      const nextBlocksPlaced = progress.incrementBlocksPlaced();
+      const nextBlocksPlaced = isPuzzleRun ? progress.blocksPlaced : progress.incrementBlocksPlaced();
       let newGrid = placeShape(grid, shape, boardRow, boardCol);
       sounds.playPop();
 
@@ -408,7 +430,9 @@ export function useGameplayLoop({
         clearFullLines(newGrid);
 
       const multiplier = clearedCount > 1 ? clearedCount : 1;
-      progress.addXp(10 + (clearedCount > 0 ? clearedCount * 100 * multiplier : 0));
+      if (!isPuzzleRun) {
+        progress.addXp(10 + (clearedCount > 0 ? clearedCount * 100 * multiplier : 0));
+      }
 
       let nextCombo = 0;
       if (clearedCount > 0) {
@@ -417,18 +441,36 @@ export function useGameplayLoop({
         }
         nextCombo = comboStreak + 1;
         setComboStreak(nextCombo);
-        setRunLinesCleared((prev) => prev + clearedCount);
-        setRunBestCombo((prev) => Math.max(prev, nextCombo));
+        if (!isPuzzleRun) {
+          setRunLinesCleared((prev) => prev + clearedCount);
+          setRunBestCombo((prev) => Math.max(prev, nextCombo));
+        }
         newScore += clearedCount * 250 * multiplier * nextCombo;
         sounds.playCrush();
 
         const isAllClear = isBoardEmpty(clearedGrid);
+        const nextBanner: CelebrationBannerType | null = isAllClear
+          ? 'allclear'
+          : clearedCount >= 4
+            ? 'mega'
+            : clearedCount === 3
+              ? 'triple'
+              : clearedCount === 2
+                ? 'double'
+                : null;
+        if (nextBanner) {
+          setCelebrationBanner(nextBanner);
+          timers.scheduleTimeout(() => setCelebrationBanner(null), 1100);
+        }
+
         if (isAllClear) {
           newScore += ALL_CLEAR_BONUS;
-          sounds.playAllClear();
-          addFloatingText(copy.allClearToast);
-          announce(copy.allClearToast);
-          fireCelebrationConfetti(70, 90);
+          if (!isPuzzleRun) {
+            sounds.playAllClear();
+            addFloatingText(copy.allClearToast);
+            announce(copy.allClearToast);
+            fireCelebrationConfetti(70, 90);
+          }
         } else if (nextCombo > 1) {
           sounds.playCombo(nextCombo);
           const comboToast = `${copy.comboText} x${nextCombo}!`;
@@ -440,7 +482,7 @@ export function useGameplayLoop({
           announce(multiToast);
         }
 
-        if (gameState === 'playing') {
+        if (gameState === 'playing' && !isPuzzleRun) {
           progress.recordLinesCleared(clearedCount, nextCombo, isAllClear);
           if (gameMode === 'blitz') {
             const timeBonus = clearedCount * BLITZ_LINE_BONUS_SECONDS;
@@ -478,6 +520,45 @@ export function useGameplayLoop({
 
       setGrid(newGrid);
       setScore(newScore);
+
+      if (isPuzzleRun) {
+        const nextMovesLeft = Math.max(0, puzzleMovesLeft - 1);
+        const nextPuzzleLines = puzzleLinesCleared + clearedCount;
+        let nextQueue = puzzleQueue;
+        const nextTray = [...newShapes];
+        if (nextQueue.length > 0) {
+          nextTray[shapeIndex] = nextQueue[0];
+          nextQueue = nextQueue.slice(1);
+        }
+        setPuzzleMovesLeft(nextMovesLeft);
+        setPuzzleLinesCleared(nextPuzzleLines);
+        setPuzzleQueue(nextQueue);
+        setShapes(nextTray);
+
+        const goalMet =
+          activePuzzle.goalType === 'clear_lines'
+            ? nextPuzzleLines >= activePuzzle.goalTarget
+            : activePuzzle.goalType === 'all_clear'
+              ? clearedCount > 0 && isBoardEmpty(newGrid)
+              : clearedCount >= activePuzzle.goalTarget;
+
+        if (goalMet) {
+          setPuzzleStatus('won');
+          progress.markPuzzleDone(activePuzzle.id);
+          sounds.playAllClear();
+          fireCelebrationConfetti(80, 90);
+          announce(copy.puzzleWonTitle);
+        } else if (
+          nextMovesLeft <= 0 ||
+          nextTray.every((slot) => slot === null) ||
+          checkGameOver(newGrid, nextTray)
+        ) {
+          setPuzzleStatus('lost');
+          sounds.playGameOver();
+          announce(copy.puzzleLostTitle);
+        }
+        return true;
+      }
 
       if (gameState === 'playing') {
         if (gameMode === 'daily') {
@@ -520,7 +601,7 @@ export function useGameplayLoop({
         setShapes(finalShapes);
         if (checkGameOver(newGrid, finalShapes)) {
           handleGameOver(newScore, nextBlocksPlaced);
-        } else if (gameMode !== 'blitz') {
+        } else if (gameMode === 'classic' || gameMode === 'daily') {
           progress.persistActiveGame({
             mode: gameMode,
             ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
@@ -538,6 +619,7 @@ export function useGameplayLoop({
       return true;
     },
     [
+      activePuzzle,
       addFloatingText,
       announce,
       applyTutorialStep,
@@ -548,6 +630,8 @@ export function useGameplayLoop({
       copy.comboPerfect,
       copy.comboText,
       copy.newRecordToast,
+      copy.puzzleLostTitle,
+      copy.puzzleWonTitle,
       gameMode,
       gameState,
       grid,
@@ -557,6 +641,10 @@ export function useGameplayLoop({
       mySeed,
       passedRecordThisRun,
       progress,
+      puzzleLinesCleared,
+      puzzleMovesLeft,
+      puzzleQueue,
+      puzzleStatus,
       runBestCombo,
       runLinesCleared,
       runStartBest,
@@ -570,10 +658,10 @@ export function useGameplayLoop({
   );
 
   const initializeRun = useCallback(
-    (mode: PlayMode) => {
+    (mode: GameMode | 'blitz') => {
       timers.clearAllTimeouts();
       resetDragInteraction();
-      if (mode !== 'blitz') {
+      if (mode === 'classic' || mode === 'daily') {
         progress.discardActiveGame();
       }
       const nextSeed =
@@ -582,6 +670,12 @@ export function useGameplayLoop({
           : mode === 'classic' && challengeTarget
             ? challengeTarget.seed
             : Date.now();
+      setActivePuzzle(null);
+      setPuzzleQueue([]);
+      setPuzzleMovesLeft(0);
+      setPuzzleLinesCleared(0);
+      setPuzzleStatus(null);
+      setCelebrationBanner(null);
       setGameMode(mode);
       setMySeed(nextSeed);
       setSeed(nextSeed);
@@ -612,9 +706,61 @@ export function useGameplayLoop({
     [challengeTarget, progress, resetDragInteraction, timers, todayKey],
   );
 
+  const startMiniPuzzle = useCallback(
+    (id: number) => {
+      const puzzle = getMiniPuzzleById(id);
+      if (!puzzle) return;
+      timers.clearAllTimeouts();
+      resetDragInteraction();
+      const clonedPieces = puzzle.pieces.map((item) => ({
+        matrix: item.matrix.map((row) => [...row]),
+        color: item.color,
+      }));
+      const initialTray: (Shape | null)[] = [
+        clonedPieces[0] ?? null,
+        clonedPieces[1] ?? null,
+        clonedPieces[2] ?? null,
+      ];
+      setGameMode('puzzle');
+      setActivePuzzle(puzzle);
+      setGrid(cloneMiniPuzzleGrid(puzzle));
+      setShapes(initialTray);
+      setPuzzleQueue(clonedPieces.slice(3));
+      setPuzzleMovesLeft(puzzle.maxMoves);
+      setPuzzleLinesCleared(0);
+      setPuzzleStatus('playing');
+      setScore(0);
+      setComboStreak(0);
+      setRunLinesCleared(0);
+      setRunBestCombo(0);
+      setRunStartBest(0);
+      setPassedRecordThisRun(false);
+      setUndoSnapshot(null);
+      setGameOver(false);
+      setHasRevived(false);
+      setClearingCells(new Map());
+      setNewlyPlacedCells(new Set());
+      setHintState(null);
+      setCelebrationBanner(null);
+      setGameState('playing');
+      sounds.playPop();
+    },
+    [resetDragInteraction, timers],
+  );
+
+  const retryMiniPuzzle = useCallback(() => {
+    if (activePuzzle) {
+      startMiniPuzzle(activePuzzle.id);
+    }
+  }, [activePuzzle, startMiniPuzzle]);
+
   const resetGame = useCallback(() => {
+    if (gameMode === 'puzzle') {
+      retryMiniPuzzle();
+      return;
+    }
     initializeRun(gameMode);
-  }, [gameMode, initializeRun]);
+  }, [gameMode, initializeRun, retryMiniPuzzle]);
 
   const startPlaying = useCallback(() => {
     refreshDateKeys();
@@ -696,8 +842,22 @@ export function useGameplayLoop({
     resetDragInteraction();
     setGameOver(false);
     setHintState(null);
+    setCelebrationBanner(null);
+    setActivePuzzle(null);
+    setPuzzleQueue([]);
+    setPuzzleStatus(null);
     setGameState('menu');
   }, [resetDragInteraction, timers]);
+
+  const nextMiniPuzzle = useCallback(() => {
+    if (!activePuzzle) return;
+    const next = getMiniPuzzleById(activePuzzle.id + 1);
+    if (next) {
+      startMiniPuzzle(next.id);
+    } else {
+      returnToMenu();
+    }
+  }, [activePuzzle, returnToMenu, startMiniPuzzle]);
 
   const useSmartHint = useCallback(
     (isDragging: boolean) => {
@@ -726,7 +886,7 @@ export function useGameplayLoop({
       sounds.playPickup();
       announce(copy.hintUsed);
 
-      if (gameState === 'playing' && gameMode !== 'blitz') {
+      if (gameState === 'playing' && (gameMode === 'classic' || gameMode === 'daily')) {
         progress.persistActiveGame({
           mode: gameMode,
           ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
@@ -793,7 +953,7 @@ export function useGameplayLoop({
       addFloatingText(copy.undoUsed);
       announce(copy.undoUsed);
 
-      if (gameMode !== 'blitz') {
+      if (gameMode === 'classic' || gameMode === 'daily') {
         progress.persistActiveGame({
           mode: gameMode,
           ...(gameMode === 'daily' ? { dateKey: todayKey } : {}),
@@ -903,8 +1063,18 @@ export function useGameplayLoop({
     runBestCombo,
     hintsLeft,
     undosLeft,
-    canUndo: gameState === 'playing' && !gameOver && undosLeft > 0 && undoSnapshot !== null,
+    canUndo:
+      gameState === 'playing' &&
+      gameMode !== 'puzzle' &&
+      !gameOver &&
+      undosLeft > 0 &&
+      undoSnapshot !== null,
     blitzSecondsLeft,
+    activePuzzle,
+    puzzleMovesLeft,
+    puzzleStatus,
+    puzzleLinesCleared,
+    celebrationBanner,
     gameOver,
     gameState,
     clearingCells,
@@ -930,6 +1100,9 @@ export function useGameplayLoop({
     startPlaying,
     startDailyChallenge,
     startBlitzMode,
+    startMiniPuzzle,
+    retryMiniPuzzle,
+    nextMiniPuzzle,
     resumeSavedGame,
     startTutorial,
     returnToMenu,

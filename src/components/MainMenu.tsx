@@ -9,12 +9,14 @@ import {
   Mail,
   Pencil,
   Play,
+  Puzzle,
   RotateCcw,
   Settings,
   Star,
   Swords,
   Target,
   Trophy,
+  WifiOff,
   Zap,
 } from 'lucide-react';
 import type { AuthStatusTone } from '../hooks/useCloudAuth';
@@ -60,6 +62,12 @@ export interface MainMenuProps {
   blitzBestScore?: number;
   /** Whether a resumable in-progress game exists in storage. */
   hasSavedGame?: boolean;
+  /** Whether the browser currently reports an offline network state. */
+  isOffline?: boolean;
+  /** Number of Mini Puzzles solved by the player (`0..12`). */
+  completedPuzzlesCount?: number;
+  /** Total available Mini Puzzles (`12`). */
+  totalPuzzlesCount?: number;
   /** Signed-in Firebase user summary, or `null` for guest mode. */
   user: AuthUserSummary | null;
   /** Whether an auth operation is currently running. */
@@ -98,6 +106,8 @@ export interface MainMenuProps {
   onStartDailyChallenge?: () => void;
   /** Starts a 60-second Blitz mode arcade run. */
   onStartBlitzMode?: () => void;
+  /** Opens the 12 Mini Puzzles selector modal. */
+  onOpenMiniPuzzles?: () => void;
   /** Starts the interactive tutorial. */
   onStartTutorial: () => void;
   /** Opens the name edit dialog. */
@@ -140,6 +150,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   dailyBestScore = 0,
   blitzBestScore = 0,
   hasSavedGame = false,
+  isOffline = false,
+  completedPuzzlesCount = 0,
+  totalPuzzlesCount = 12,
   user,
   isAuthBusy,
   authStatusMessage,
@@ -159,6 +172,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onResumeGame,
   onStartDailyChallenge,
   onStartBlitzMode,
+  onOpenMiniPuzzles,
   onStartTutorial,
   onOpenNameModal,
   onOpenLeaderboard,
@@ -176,6 +190,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   return (
     <main className="main-menu">
       <div className="menu-actions">
+        {isOffline ? (
+          <span className="offline-pill" role="status">
+            <WifiOff size={14} aria-hidden="true" />
+            <span>{copy.offlineBadge}</span>
+          </span>
+        ) : null}
+
         {activeStreak > 0 ? (
           <span
             className="streak-pill"
@@ -275,8 +296,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({
             </button>
           )}
 
-          {onStartDailyChallenge || onStartBlitzMode ? (
-            <div className="menu-modes-row">
+          {onStartDailyChallenge || onStartBlitzMode || onOpenMiniPuzzles ? (
+            <div className={`menu-modes-row ${onOpenMiniPuzzles ? 'is-three-col' : ''}`}>
               {onStartDailyChallenge ? (
                 <button
                   type="button"
@@ -307,6 +328,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({
                     {blitzBestScore > 0
                       ? `${copy.blitzBestLabel}: ${blitzBestScore.toLocaleString()}`
                       : copy.blitzSubtitle}
+                  </small>
+                </button>
+              ) : null}
+
+              {onOpenMiniPuzzles ? (
+                <button
+                  type="button"
+                  className="btn-puzzle-mode"
+                  onClick={onOpenMiniPuzzles}
+                >
+                  <span className="mode-btn-title">
+                    <Puzzle size={15} aria-hidden="true" /> {copy.miniPuzzlesBtn}
+                  </span>
+                  <small>
+                    {copy.miniPuzzlesSolved}: {completedPuzzlesCount}/{totalPuzzlesCount}
                   </small>
                 </button>
               ) : null}

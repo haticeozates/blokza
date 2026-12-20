@@ -2,6 +2,7 @@ import React from 'react';
 import { getDraggedShapePosition, type DraggingShapeState } from '../hooks/useBoardDrag';
 import type { Shape } from '../utils/gameLogic';
 import { t, type Language } from '../utils/i18n';
+import { BlockSymbol } from './BlockSymbol';
 
 /** Props accepted by `ShapeTray`. */
 export interface ShapeTrayProps {
@@ -15,6 +16,8 @@ export interface ShapeTrayProps {
   selectedIndex: number | null;
   /** Optional index of the piece highlighted by the Smart Hint feature. */
   hintPieceIndex?: number | null;
+  /** When `true`, renders geometric symbols inside tray blocks for colorblind clarity. */
+  symbolMode?: boolean;
   /** Whether pointer/keyboard selection is currently disabled (e.g., game over). */
   disabled: boolean;
   /** Optional tutorial tooltip text rendered above the tray. */
@@ -36,6 +39,7 @@ export const ShapeTray: React.FC<ShapeTrayProps> = React.memo(
     draggingIndex,
     selectedIndex,
     hintPieceIndex = null,
+    symbolMode = false,
     disabled,
     tutorialTooltip,
     onPointerDownShape,
@@ -97,7 +101,9 @@ export const ShapeTray: React.FC<ShapeTrayProps> = React.memo(
                       key={`${r}-${c}`}
                       className={`shape-block ${cell ? '' : 'is-empty'}`}
                       style={cell ? { backgroundColor: shape.color } : undefined}
-                    />
+                    >
+                      {symbolMode && cell ? <BlockSymbol color={shape.color} /> : null}
+                    </div>
                   )),
                 )}
               </div>
@@ -115,10 +121,12 @@ ShapeTray.displayName = 'ShapeTray';
 export interface DragGhostProps {
   drag: DraggingShapeState;
   ghostRef: React.RefObject<HTMLDivElement | null>;
+  /** When `true`, mirrors colorblind symbols inside the floating drag ghost. */
+  symbolMode?: boolean;
 }
 
 /** GPU-composited floating drag ghost synced via `translate3d`. */
-export const DragGhost: React.FC<DragGhostProps> = ({ drag, ghostRef }) => {
+export const DragGhost: React.FC<DragGhostProps> = ({ drag, ghostRef, symbolMode = false }) => {
   const { cellWidth, gap, shape } = drag;
   const { rows, cols, left, top } = getDraggedShapePosition(drag);
   return (
@@ -142,7 +150,9 @@ export const DragGhost: React.FC<DragGhostProps> = ({ drag, ghostRef }) => {
               key={`${r}-${c}`}
               className={`shape-block ${cell ? '' : 'is-empty'}`}
               style={cell ? { backgroundColor: shape.color } : undefined}
-            />
+            >
+              {symbolMode && cell ? <BlockSymbol color={shape.color} /> : null}
+            </div>
           )),
         )}
       </div>

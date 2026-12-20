@@ -37,7 +37,9 @@ service cloud.firestore {
     // to prevent schema pollution, missing fields, type juggling, whitespace-only
     // names, embedded newlines, and overflow/DoS payloads.
     function validUserProgress() {
-      return request.resource.data.keys().hasOnly(['name', 'xp', 'blocksPlaced'])
+      return request.resource != null
+        && request.resource.data is map
+        && request.resource.data.keys().hasOnly(['name', 'xp', 'blocksPlaced'])
         && request.resource.data.keys().hasAll(['name', 'xp', 'blocksPlaced'])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 1
@@ -51,6 +53,24 @@ service cloud.firestore {
         && request.resource.data.blocksPlaced is int
         && request.resource.data.blocksPlaced >= 0
         && request.resource.data.blocksPlaced <= 5000000;
+    }
+
+    // Ensures monotonic non-decreasing updates for xp and blocksPlaced without
+    // raising evaluation errors when incoming or existing fields are absent or
+    // have unexpected types.
+    function isMonotonicProgressUpdate() {
+      return request.resource != null
+        && request.resource.data is map
+        && resource != null
+        && resource.data is map
+        && request.resource.data.keys().hasAll(['xp', 'blocksPlaced'])
+        && resource.data.keys().hasAll(['xp', 'blocksPlaced'])
+        && request.resource.data.xp is int
+        && resource.data.xp is int
+        && request.resource.data.blocksPlaced is int
+        && resource.data.blocksPlaced is int
+        && request.resource.data.xp >= resource.data.xp
+        && request.resource.data.blocksPlaced >= resource.data.blocksPlaced;
     }
 
     // ===============================================================
@@ -79,8 +99,7 @@ service cloud.firestore {
       // supporting multi-device Math.max merges).
       allow update: if isOwner(userId)
         && validUserProgress()
-        && request.resource.data.xp >= resource.data.xp
-        && request.resource.data.blocksPlaced >= resource.data.blocksPlaced;
+        && isMonotonicProgressUpdate();
       // Self-service account/data deletion for GDPR/KVKK/Google Play compliance.
       allow delete: if isOwner(userId);
     }

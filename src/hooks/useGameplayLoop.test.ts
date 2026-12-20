@@ -269,4 +269,71 @@ describe('useGameplayLoop', () => {
     expect(result.current.progress.blitzBestScore).toBe(scoredPoints);
     vi.useRealTimers();
   });
+
+  it('wins Mini Puzzle #3 (Double Cross), sets celebrationBanner, marks solved, and leaves saved classic game intact', () => {
+    const allClearSpy = vi.spyOn(sounds, 'playAllClear');
+    saveActiveGame({
+      mode: 'classic',
+      seed: 99999,
+      grid: createEmptyGrid(),
+      shapes: [{ matrix: [[true]], color: 'var(--color-1)' }, null, null],
+      score: 1234,
+      comboStreak: 1,
+      hasRevived: false,
+      hintsLeft: 3,
+      updatedAt: Date.now(),
+    });
+
+    const { result } = renderHook(() => useGameplayTestHarness('2026-12-20'));
+    act(() => {
+      result.current.game.startMiniPuzzle(3);
+    });
+
+    expect(result.current.game.gameMode).toBe('puzzle');
+    expect(result.current.game.puzzleStatus).toBe('playing');
+    expect(result.current.game.puzzleMovesLeft).toBe(1);
+
+    // Puzzle #3 places a 1x1 at row 4, col 4 to clear row 4 & col 4 simultaneously (double)
+    act(() => {
+      const placed = result.current.game.attemptPlaceShape(
+        0,
+        result.current.game.shapes[0]!,
+        4,
+        4,
+      );
+      expect(placed).toBe(true);
+    });
+
+    expect(result.current.game.puzzleStatus).toBe('won');
+    expect(result.current.game.celebrationBanner).toBe('allclear');
+    expect(result.current.progress.completedPuzzleIds).toContain(3);
+    expect(allClearSpy).toHaveBeenCalledTimes(1);
+    // Saved classic game was NOT overwritten or cleared
+    expect(loadActiveGame()?.score).toBe(1234);
+  });
+
+  it('loses Mini Puzzle #1 when the player places the piece without clearing the row', () => {
+    const gameOverSpy = vi.spyOn(sounds, 'playGameOver');
+    const { result } = renderHook(() => useGameplayTestHarness('2026-12-20'));
+
+    act(() => {
+      result.current.game.startMiniPuzzle(1);
+    });
+
+    // Drop the 1x2 piece at (0, 0) instead of (4, 6)
+    act(() => {
+      const placed = result.current.game.attemptPlaceShape(
+        0,
+        result.current.game.shapes[0]!,
+        0,
+        0,
+      );
+      expect(placed).toBe(true);
+    });
+
+    expect(result.current.game.puzzleStatus).toBe('lost');
+    expect(result.current.game.puzzleMovesLeft).toBe(0);
+    expect(result.current.progress.completedPuzzleIds).not.toContain(1);
+    expect(gameOverSpy).toHaveBeenCalledTimes(1);
+  });
 });

@@ -140,4 +140,27 @@ describe('MainMenu', () => {
     fireEvent.click(editBtn);
     expect(onOpenNameModal).toHaveBeenCalledTimes(1);
   });
+
+  it('renders the 12 Mini Puzzles mode button and Offline pill when offline', () => {
+    const onOpenMiniPuzzles = vi.fn();
+    render(
+      <MainMenu
+        {...buildProps({
+          lang: 'tr',
+          isOffline: true,
+          completedPuzzlesCount: 4,
+          totalPuzzlesCount: 12,
+          onStartBlitzMode: vi.fn(),
+          onOpenMiniPuzzles,
+        })}
+      />,
+    );
+
+    expect(screen.getByText('Çevrimdışı')).toBeInTheDocument();
+    const puzzleBtn = screen.getByRole('button', { name: /12 Bulmaca/i });
+    expect(puzzleBtn).toHaveClass('btn-puzzle-mode');
+    expect(screen.getByText(/Çözülen: 4\/12/i)).toBeInTheDocument();
+    fireEvent.click(puzzleBtn);
+    expect(onOpenMiniPuzzles).toHaveBeenCalledTimes(1);
+  });
 });

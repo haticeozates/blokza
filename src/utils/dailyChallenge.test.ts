@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatBlitzShareText,
   formatDailyShareText,
   getDailyChallengeSeed,
   readDailyBestScore,
+  readDailyHistory,
   saveDailyBestScore,
 } from './dailyChallenge';
 
@@ -39,6 +41,25 @@ describe('dailyChallenge helpers', () => {
     expect(readDailyBestScore('2026-12-21', storage)).toBe(0);
   });
 
+  it('builds chronological daily history combining daily best scores and recentDates', () => {
+    const storage = createMemoryStorage();
+    saveDailyBestScore('2026-12-16', 1420, storage);
+    saveDailyBestScore('2026-12-20', 3100, storage);
+
+    const history = readDailyHistory('2026-12-20', 7, storage, ['2026-12-18']);
+    expect(history).toEqual([
+      { dateKey: '2026-12-14', score: 0, played: false, isToday: false },
+      { dateKey: '2026-12-15', score: 0, played: false, isToday: false },
+      { dateKey: '2026-12-16', score: 1420, played: true, isToday: false },
+      { dateKey: '2026-12-17', score: 0, played: false, isToday: false },
+      { dateKey: '2026-12-18', score: 0, played: true, isToday: false },
+      { dateKey: '2026-12-19', score: 0, played: false, isToday: false },
+      { dateKey: '2026-12-20', score: 3100, played: true, isToday: true },
+    ]);
+
+    expect(readDailyHistory('not-a-date', 7, storage)).toEqual([]);
+  });
+
   it('formats crisp Wordle-style share text in TR and EN', () => {
     const trText = formatDailyShareText({
       dateKey: '2026-12-20',
@@ -64,5 +85,31 @@ describe('dailyChallenge helpers', () => {
     expect(enText).toContain('Combo: x4');
     expect(enText).toContain('Lines: 12');
     expect(enText).toContain('🟦🟪🟨🟩');
+  });
+
+  it('formats 60s Blitz Wordle-style share text in TR and EN', () => {
+    const trText = formatBlitzShareText({
+      score: 2800,
+      bestCombo: 5,
+      linesCleared: 14,
+      lang: 'tr',
+    });
+    expect(trText).toContain('BLOKZA · 60sn Yıldırım');
+    expect(trText).toContain('Kombo: x5');
+    expect(trText).toContain('Satır: 14');
+    expect(trText).toContain('⚡🟦🟪🟨🟩🟧🔥');
+
+    const enText = formatBlitzShareText({
+      score: 1250,
+      bestCombo: 2,
+      linesCleared: 6,
+      lang: 'en',
+    });
+    expect(enText).toContain('BLOKZA · 60s Blitz');
+    expect(enText).toContain('Score: 1,250');
+    expect(enText).toContain('Combo: x2');
+    expect(enText).toContain('Lines: 6');
+    expect(enText).toContain('⚡🟦🟪🟨🟩');
+    expect(enText).not.toContain('🔥');
   });
 });

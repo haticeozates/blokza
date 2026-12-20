@@ -1,6 +1,20 @@
 import React, { useState } from 'react';
-import { Award, BarChart3, CheckCircle2, Crown, Lock, Rocket, Star, Target, Unlock } from 'lucide-react';
+import {
+  Award,
+  BarChart3,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Crown,
+  Lock,
+  Rocket,
+  Shield,
+  Star,
+  Target,
+  Unlock,
+} from 'lucide-react';
 import type { AchievementStatus } from '../utils/achievements';
+import type { DailyHistoryEntry } from '../utils/dailyChallenge';
 import { t, type Language } from '../utils/i18n';
 import { createEmptyPlayerStats, type PlayerLifetimeStats } from '../utils/playerStats';
 import { Modal } from './Modal';
@@ -15,6 +29,10 @@ export interface QuestsProps {
   playerStats?: PlayerLifetimeStats;
   /** Evaluated lifetime achievements shown on the Achievements tab. */
   achievements?: AchievementStatus[];
+  /** Chronological 7-day daily play & score calendar shown on the Stats tab. */
+  dailyHistory?: readonly DailyHistoryEntry[];
+  /** Whether this week's automatic Streak Freeze protection is still available. */
+  streakFreezeReady?: boolean;
   /** Active UI locale. */
   lang: Language;
 }
@@ -77,6 +95,8 @@ const Quests: React.FC<QuestsProps> = ({
   blocksPlaced,
   playerStats = createEmptyPlayerStats(),
   achievements = [],
+  dailyHistory = [],
+  streakFreezeReady = true,
   lang,
 }) => {
   const copy = t[lang];
@@ -257,6 +277,52 @@ const Quests: React.FC<QuestsProps> = ({
         </div>
       ) : (
         <div role="tabpanel" className="quests-section">
+          {dailyHistory.length > 0 ? (
+            <section className="calendar-7-card" aria-label={copy.calendarLast7Days}>
+              <div className="calendar-7-header">
+                <span className="quests-section-title calendar-7-title">
+                  <Calendar size={14} aria-hidden="true" />
+                  <span>{copy.calendarLast7Days}</span>
+                </span>
+                <span
+                  className={`freeze-pill ${streakFreezeReady ? 'is-ready' : ''}`}
+                  title={`${copy.streakFreezeLabel}: ${streakFreezeReady ? copy.streakFreezeReady : copy.streakFreezeUsed}`}
+                >
+                  <Shield size={13} aria-hidden="true" />
+                  <span>
+                    {copy.streakFreezeLabel}:{' '}
+                    {streakFreezeReady ? copy.streakFreezeReady : copy.streakFreezeUsed}
+                  </span>
+                </span>
+              </div>
+
+              <div className="calendar-7-strip">
+                {dailyHistory.map((day) => {
+                  const dayNum = day.dateKey.slice(8, 10);
+                  const statusText = day.played ? copy.calendarPlayed : copy.calendarMissed;
+                  const scoreNote =
+                    day.score > 0 ? ` — ${copy.scoreLabel}: ${day.score.toLocaleString()}` : '';
+                  const todayNote = day.isToday ? ` (${copy.calendarToday})` : '';
+                  const ariaText = `${day.dateKey}${todayNote}: ${statusText}${scoreNote}`;
+
+                  return (
+                    <div
+                      key={day.dateKey}
+                      className={`calendar-day-tile ${day.played ? 'is-played' : ''} ${day.isToday ? 'is-today' : ''}`}
+                      title={ariaText}
+                      aria-label={ariaText}
+                    >
+                      <span className="calendar-day-num">{dayNum}</span>
+                      <span className="calendar-day-mark" aria-hidden="true">
+                        {day.played ? <Check size={13} /> : '·'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
           <div className="stats-grid">
             <div className="stat-tile">
               <span className="stat-tile-value">{playerStats.gamesPlayed.toLocaleString()}</span>

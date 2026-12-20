@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
+import type { CelebrationBannerType } from '../hooks/useGameplayLoop';
 import { canPlaceShape, clearFullLines, placeShape, type Grid, type Shape } from '../utils/gameLogic';
 import { t, type Language } from '../utils/i18n';
+import { BlockSymbol } from './BlockSymbol';
 
 /** Grid coordinate on the 8×8 board. */
 export interface BoardPosition {
@@ -42,6 +44,10 @@ export interface GameBoardProps {
   hintCells?: ReadonlySet<string>;
   /** Floating combo/toast feedback elements. */
   floatingTexts: FloatingTextItem[];
+  /** Optional multi-line / All-Clear celebration banner displayed centered on the board. */
+  celebrationBanner?: CelebrationBannerType | null;
+  /** When `true`, renders high-contrast geometric symbols inside filled cells for colorblind clarity. */
+  symbolMode?: boolean;
   /** Whether the interactive tutorial mode is active. */
   isTutorial: boolean;
   /** Current tutorial step (`1..3`). */
@@ -84,11 +90,23 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(
     newlyPlacedCells,
     hintCells,
     floatingTexts,
+    celebrationBanner = null,
+    symbolMode = false,
     isTutorial,
     tutorialStep,
     onCellSelect,
   }) => {
     const copy = t[lang];
+    const celebrationText =
+      celebrationBanner === 'allclear'
+        ? copy.celebrationAllClear
+        : celebrationBanner === 'mega'
+          ? copy.celebrationMega
+          : celebrationBanner === 'triple'
+            ? copy.celebrationTriple
+            : celebrationBanner === 'double'
+              ? copy.celebrationDouble
+              : null;
 
     const previewInfo = useMemo(() => {
       const previewClearedRows = new Set<number>();
@@ -123,6 +141,12 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(
             </div>
           ))}
         </div>
+
+        {celebrationText ? (
+          <div className={`celebration-banner is-${celebrationBanner}`} aria-hidden="true">
+            {celebrationText}
+          </div>
+        ) : null}
 
         {grid.map((row, r) =>
           row.map((cell, c) => {
@@ -181,6 +205,7 @@ export const GameBoard: React.FC<GameBoardProps> = React.memo(
                 style={!isClearing && cell ? { backgroundColor: cell } : undefined}
                 onClick={onCellSelect ? () => onCellSelect(r, c) : undefined}
               >
+                {symbolMode && cell && !isClearing ? <BlockSymbol color={cell} /> : null}
                 {isClearing ? (
                   <>
                     <div className="crush-ring" aria-hidden="true" />

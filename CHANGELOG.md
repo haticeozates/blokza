@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ---
 
+## [1.2.0] — 2026-12-21
+
+### Added
+- **12 Handcrafted Mini Puzzles (`12 Bulmaca`):** Lazy-loaded accessible 12-level puzzle picker (`MiniPuzzlesModal`, 4 Easy / 4 Medium / 4 Hard) spanning `clear_lines`, `all_clear`, and single-move multi-line `combo` objectives — every level mathematically proven solvable within `maxMoves` by a deterministic DFS solver in `miniPuzzles.test.ts`. Runs in an isolated HUD without overwriting Classic/Daily saves, leaderboard, or daily streaks.
+- **Crystal / Classic Block Style & Colorblind Symbol Mode:** New `Blok Stili` (`Klasik` / `Kristal` faceted sheen) selector and `Sembollü Görünüm` toggle (`BlockSymbol` geometric SVG overlays `◆ ● ▲ ■ ★ ✚` paired with `--on-color-1..6` tokens for `>= 5.70:1` contrast across all 6 themes), persisted safely via `src/utils/visualPrefs.ts`.
+- **7-Day Daily History Calendar & Weekly Streak Freeze:** Added a compact 7-day calendar (`Son 7 Gün Takvimi`) and weekly automatic Streak Freeze badge in the Quests `İstatistikler` tab; missing a single day (`diff === 2`) automatically preserves the player's streak once per Monday-anchored week (`dailyStreak.ts` / `dailyChallenge.ts`).
+- **Animated Score Count-Up, Multi-Line Celebration Banners & 60s Blitz Share Card:** Added `useAnimatedNumber` (260ms ease-out cubic count-up, instant under `prefers-reduced-motion: reduce`), in-board celebration banners (`double`, `triple`, `mega`, `allclear`), and Wordle-style TR/EN sharing for 60s Blitz results (`formatBlitzShareText`).
+- **PWA Install Prompt & Offline Indicator:** Added `usePwaInstall` capturing `beforeinstallprompt` / `appinstalled` (suppressed in standalone & native Capacitor modes), surfacing an install CTA in Settings and a reactive `.offline-pill` badge in the main menu when offline.
+
+### Changed
+- **Hardened `firestore.rules` Guards:** Added defensive `request.resource != null` / `resource != null`, `is map`, `keys().hasAll(...)`, and integer type guards inside `validUserProgress()` and `isMonotonicProgressUpdate()` alongside `isOwner(userId)` so missing or mistyped fields never raise rules evaluation errors.
+- **Main Menu 3-Column Mode Row:** Expanded `.menu-modes-row` into a balanced 3-column layout (`Günün Tahtası` · `60s Hızlı` · `12 Bulmaca` with solved count).
+
+### Scope Note
+- Per explicit user instruction, **no 3×3 Bomb power-up or Combo Energy Bar** was added in `1.2.0`.
+
+---
+
 ## [1.1.0] — 2026-12-21
 
 ### Added

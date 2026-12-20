@@ -53,7 +53,13 @@ describe('GameOverModal', () => {
     expect(copiedPayload).toContain('🟦🟪🟨🟩');
   });
 
-  it('renders 60s Blitz mode badge and Blitz Best label', () => {
+  it('renders 60s Blitz mode badge, Blitz Best label, and copies Blitz share card', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
     render(
       <GameOverModal
         lang="tr"
@@ -73,5 +79,18 @@ describe('GameOverModal', () => {
 
     expect(screen.getByText('60s Hızlı Mod')).toBeInTheDocument();
     expect(screen.getByText('Hızlı Mod Rekoru')).toBeInTheDocument();
+
+    const shareBtn = screen.getByRole('button', { name: /SONUCU PAYLAŞ/i });
+    fireEvent.click(shareBtn);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('SONUÇ KOPYALANDI!')).toBeInTheDocument();
+    });
+
+    const copiedPayload = writeText.mock.calls[0][0] as string;
+    expect(copiedPayload).toContain('BLOKZA');
+    expect(copiedPayload).toContain('⚡');
+    expect(copiedPayload).toContain('x3');
   });
 });

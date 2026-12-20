@@ -90,4 +90,29 @@ describe('Quests & Lifetime Stats modal', () => {
     expect(screen.getByText('Blok Mimarı')).toBeInTheDocument();
     expect(screen.getAllByText('Açıldı')).toHaveLength(2);
   });
+
+  it('renders the 7-day daily calendar and Streak Freeze status on the Stats tab', () => {
+    render(
+      <Quests
+        lang="tr"
+        blocksPlaced={100}
+        streakFreezeReady={true}
+        dailyHistory={[
+          { dateKey: '2026-12-14', score: 0, played: false, isToday: false },
+          { dateKey: '2026-12-15', score: 900, played: true, isToday: false },
+          { dateKey: '2026-12-16', score: 0, played: false, isToday: false },
+          { dateKey: '2026-12-17', score: 0, played: false, isToday: false },
+          { dateKey: '2026-12-18', score: 1200, played: true, isToday: false },
+          { dateKey: '2026-12-19', score: 1500, played: true, isToday: false },
+          { dateKey: '2026-12-20', score: 2100, played: true, isToday: true },
+        ]}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'İstatistikler' }));
+    expect(screen.getByText('Son 7 Gün')).toBeInTheDocument();
+    expect(screen.getByText(/Seri Koruması: Bu hafta hazır/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/2026-12-20 \(Bugün\): Oynandı/i)).toBeInTheDocument();
+  });
 });

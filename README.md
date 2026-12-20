@@ -1,4 +1,4 @@
-# Blokza
+# Blokza (`v1.2.0`)
 
 > **TR:** Renkli blokları 8×8 tahtaya yerleştir, satır ve sütunları kır, kombolarla rekorunu büyüt.
 > **EN:** A fast, accessible 8×8 block puzzle game built with **React 19**, **TypeScript 6**, **Vite 8 (Rolldown)**, **Firebase** (lazy-loaded Auth + Firestore), and **Capacitor 8** (Android).
@@ -7,11 +7,12 @@
 
 ## Features / Özellikler
 
-- **8×8 Block Puzzle Loop:** Smooth pointer + keyboard-accessible block placement, line-clear previews, combo streaks, and deterministic seeded friend challenges (`?challenge=<seed>&score=<score>`).
-- **6 High-Contrast Themes:** Canonical default **`space`** (`#13162a` deep indigo), plus `wood`, `pastel`, `neon`, `ice`, and `pink`. Self-hosted `Outfit` typography (`@fontsource/outfit`) with zero external font tracking.
-- **Local-First Progression & Quests:** Daily quests, weekly challenges, unlockable themes and badges, local device leaderboard + read-only global archive + practice target rivals.
-- **Zero-Overhead Optional Cloud Sync:** Guest players download **0 KiB of Firebase** on startup. Optional Google Sign-In syncs only `{ name, xp, blocksPlaced }` to private `users/{uid}` documents with in-app account deletion.
-- **Bilingual (TR / EN) & PWA-Ready:** Full Turkish and English localization, installable `manifest.webmanifest`, optimized icons, and bilingual legal pages (`/privacy.html`, `/account-deletion.html`).
+- **Multiple Game Modes:** Classic 8×8 endless puzzle with deterministic friend challenges (`?challenge=<seed>&score=<score>`), **Daily Board**, **60s Arcade Blitz (`60s Hızlı`)** with `+3s` line bonuses & Wordle-style result sharing, and **12 Handcrafted Mini Puzzles (`12 Bulmaca`)** mathematically verified via DFS solver.
+- **Tactile Gameplay & Accessibility:** Pointer + keyboard-accessible placement, 1-step **Undo (`Geri Al`, `Z` / `Ctrl+Z`)**, animated score count-up (`useAnimatedNumber`), multi-line celebration banners, **Classic / Crystal** block styles, and **Colorblind Symbol Mode** (`◆ ● ▲ ■ ★ ✚` high-contrast SVG overlays).
+- **6 High-Contrast Themes:** Canonical default **`space`** (`#13162a` deep indigo), plus `wood`, `pastel`, `neon`, `ice`, and `pink` (`>= 5.70:1` contrast across all 6 themes). Self-hosted `Outfit` typography (`@fontsource/outfit`) with zero external font tracking.
+- **Local-First Progression & Retention:** Daily quests, weekly challenges, **8 Lifetime Achievements (`Başarımlar`)**, **7-Day Daily History Calendar** + automatic **Weekly Streak Freeze**, unlockable themes and badges, plus local device leaderboard + read-only global archive + practice target rivals.
+- **Zero-Overhead Optional Cloud Sync:** Guest players download **0 KiB of Firebase** on startup. Optional Google Sign-In syncs only `{ name, xp, blocksPlaced }` to private `users/{uid}` documents with hardened Firestore rules and in-app account deletion.
+- **Bilingual (TR / EN) & Offline PWA:** Full Turkish and English localization (`264` keys, 0 unused), production offline service worker (`public/sw.js`), reactive install prompt (`usePwaInstall`) & offline indicator badge, installable `manifest.webmanifest`, optimized PNG icons, and bilingual legal pages (`/privacy.html`, `/account-deletion.html`).
 
 ---
 
@@ -45,7 +46,7 @@ npm run dev
 | `npm run preview` | Serves the built `dist/` bundle locally for production verification. |
 | `npm run lint` | Lints source files with **Oxlint** (`.oxlintrc.json`). |
 | `npm run typecheck` | Runs strict TypeScript checks without emitting files (`tsc -b --noEmit`). |
-| `npm test` | Executes Vitest unit and component tests (`vitest run`). |
+| `npm test` | Executes Vitest unit and component tests (`vitest run` — 140 tests across 31 files). |
 | `npm run test:rules` | Runs Firestore Security Rules integration suite (`tests/firestore-rules.mjs`) against the local Firestore emulator. |
 | `npm run android:sync` | Cleans stale Android web assets, rebuilds `dist/`, and copies fresh assets into `android/` via Capacitor. |
 

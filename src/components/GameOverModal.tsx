@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Calendar, Home, Play, Share2, Star, Swords, Trophy, Zap } from 'lucide-react';
 import type { PlayMode } from '../hooks/useGameplayLoop';
-import { formatDailyShareText } from '../utils/dailyChallenge';
+import { formatBlitzShareText, formatDailyShareText } from '../utils/dailyChallenge';
 import { t, type Language } from '../utils/i18n';
 import { Modal } from './Modal';
 
@@ -67,14 +67,22 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   const [shareFeedback, setShareFeedback] = useState<'copied' | 'failed' | null>(null);
   const wonChallenge = challengeTarget !== null && score > challengeTarget.score;
 
-  const handleShareDailyResult = async () => {
-    const text = formatDailyShareText({
-      dateKey,
-      score,
-      bestCombo,
-      linesCleared,
-      lang,
-    });
+  const handleShareRunResult = async () => {
+    const text =
+      mode === 'blitz'
+        ? formatBlitzShareText({
+            score,
+            bestCombo,
+            linesCleared,
+            lang,
+          })
+        : formatDailyShareText({
+            dateKey,
+            score,
+            bestCombo,
+            linesCleared,
+            lang,
+          });
     try {
       await navigator.clipboard.writeText(text);
       setShareFeedback('copied');
@@ -138,12 +146,12 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         </div>
       </div>
 
-      {mode === 'daily' ? (
+      {mode === 'daily' || mode === 'blitz' ? (
         <div className="modal-body">
           <button
             type="button"
             className="btn-share"
-            onClick={() => void handleShareDailyResult()}
+            onClick={() => void handleShareRunResult()}
           >
             <Share2 size={18} aria-hidden="true" />
             <span>{copy.shareResult}</span>
